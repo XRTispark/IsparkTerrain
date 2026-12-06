@@ -8,11 +8,31 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 
-JAVA = os.path.expandvars(r"%APPDATA%\.minecraft\runtime\java-runtime-delta\bin\java.exe")
+
+def _find_jdk_tool(name: str) -> str:
+    """Resolve a JDK tool from JAVA_HOME first, then PATH."""
+    exe = name + (".exe" if os.name == "nt" else "")
+    java_home = os.environ.get("JAVA_HOME")
+    if java_home:
+        candidate = pathlib.Path(java_home) / "bin" / exe
+        if candidate.is_file():
+            return str(candidate)
+    found = shutil.which(name)
+    if found:
+        return found
+    raise SystemExit(
+        f"cannot find {name}; install JDK 21+ and set JAVA_HOME "
+        "(e.g. export JAVA_HOME=/path/to/jdk-21)"
+    )
+
+
+JAVA = _find_jdk_tool("java")
+JAVAC = _find_jdk_tool("javac")
 
 SRC = r"""
 import com.mojang.serialization.*;
@@ -95,15 +115,16 @@ def main() -> int:
 
     cp_file = pathlib.Path("build/probe-cp.txt")
     if not cp_file.exists():
-        print("missing build/probe-cp.txt -- run: gradlew printProbeClasspath")
+        print("missing build/probe-cp.txt -- run: ./gradlew printProbeClasspath "
+              "(Windows: gradlew.bat printProbeClasspath)")
         return 2
     classpath = cp_file.read_text().strip()
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="dcol_"))
     src = work / "DensityColumn.java"
     src.write_text(SRC)
-    javac = pathlib.Path(JAVA).with_name("javac.exe")
-    r = subprocess.run([str(javac), "-cp", classpath, "-d", str(work), str(src)],
+    javac = JAVAC
+    r = subprocess.run([javac, "-cp", classpath, "-d", str(work), str(src)],
                        capture_output=True, text=True, errors="replace")
     if r.returncode != 0:
         print(r.stdout, r.stderr)

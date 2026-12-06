@@ -27,9 +27,24 @@ import subprocess
 import sys
 import tempfile
 
-JAVA = os.path.expandvars(
-    r"%APPDATA%\.minecraft\runtime\java-runtime-delta\bin\java.exe"
-)
+def _find_jdk_tool(name: str) -> str:
+    """Resolve a JDK tool from JAVA_HOME first, then PATH."""
+    exe = name + (".exe" if os.name == "nt" else "")
+    java_home = os.environ.get("JAVA_HOME")
+    if java_home:
+        candidate = pathlib.Path(java_home) / "bin" / exe
+        if candidate.is_file():
+            return str(candidate)
+    found = shutil.which(name)
+    if found:
+        return found
+    raise SystemExit(
+        f"cannot find {name}; install JDK 21+ and set JAVA_HOME "
+        "(e.g. export JAVA_HOME=/path/to/jdk-21)"
+    )
+
+
+JAVA = _find_jdk_tool("java")
 
 SRC = r"""
 import com.mojang.serialization.*;
@@ -137,7 +152,8 @@ def main() -> int:
     root = pathlib.Path(__file__).resolve().parent.parent
     cp_file = root / "build" / "probe-cp.txt"
     if not cp_file.exists():
-        print(f"missing {cp_file}; run: gradlew.bat printProbeClasspath", file=sys.stderr)
+        print(f"missing {cp_file}; run: ./gradlew printProbeClasspath "
+              "(Windows: gradlew.bat printProbeClasspath)", file=sys.stderr)
         return 2
     cp = cp_file.read_text(encoding="utf-8").strip()
 
