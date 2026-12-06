@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "issparkterrain",
+  "version": "${version}",
+  "name": "IsparkTerrain",
+  "description": "A terrain generation mod featuring super tall mountains (1000+ blocks), deep ocean trenches, and rivers with elevation changes.",
+  "authors": [
+    "Ispark"
+  ],
+  "contact": {
+    "homepage": "https://github.com/isspark/issparkterrain",
+    "sources": "https://github.com/isspark/issparkterrain"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.isspark.terrain.IsparkTerrain"
+    ],
+    "client": [
+      "com.isspark.terrain.client.IsparkTerrainClient"
+    ]
+  },
+  "mixins": [
+    "issparkterrain.mixins.json",
+    {
+      "config": "issparkterrain.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
+  }
+}

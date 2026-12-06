@@ -1,0 +1,248 @@
+"""Terrain height probe.
+
+Loads a noise-settings set through Minecraft's own codecs and samples the real
+final-density field over a grid of columns, reporting the surface-height
+distribution. This is the only trustworthy way to tell whether a terrain edit
+actually raised the mountains -- containers can be widened without the terrain
+following.
+
+Because the probe runs offline against vanilla's registry, density-function
+references such as "minecraft:overworld/depth" resolve to *vanilla* data, not to
+this mod's overrides. Always feed it output from tools/expand_density.py, or the
+measurements silently describe vanilla.
+
+Classpath: build/probe-cp.txt (written by `gradlew printProbeClasspath`).
+
+Usage:
+    python tools/terrain_probe.py --settings build/expanded.json --min-y -128 --height 640
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+JAVA = os.path.expandvars(
+    r"%APPDATA%\.minecraft\runtime\java-runtime-delta\bin\java.exe"
+)
+
+SRC = r"""
+import com.mojang.serialization.*;
+import com.google.gson.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import net.minecraft.core.*;
+import net.minecraft.core.registries.*;
+import net.minecraft.world.level.levelgen.*;
+
+public class TerrainProbe {
+    public static void main(String[] args) throws Exception {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+
+        Path settingsPath = Paths.get(args[0]);
+        int minY = Integer.parseInt(args[1]);
+        int height = Integer.parseInt(args[2]);
+        Path out = Paths.get(args[3]);
+        int grid = Integer.parseInt(args[4]);
+        int spacing = Integer.parseInt(args[5]);
+        int originX = args.length > 6 ? Integer.parseInt(args[6]) : 0;
+        int originZ = args.length > 7 ? Integer.parseInt(args[7]) : 0;
+
+        JsonObject root;
+        try (Reader r = Files.newBufferedReader(settingsPath, StandardCharsets.UTF_8)) {
+            root = JsonParser.parseReader(r).getAsJsonObject();
+        }
+
+        HolderLookup.Provider lookup = net.minecraft.data.registries.VanillaRegistries.createLookup();
+
+        NoiseGeneratorSettings settings;
+        try {
+            DynamicOps<JsonElement> ops =
+                net.minecraft.resources.RegistryOps.<JsonElement>create(JsonOps.INSTANCE, lookup);
+            settings = NoiseGeneratorSettings.DIRECT_CODEC.parse(ops, root)
+                .getOrThrow(msg -> new IllegalStateException(String.valueOf(msg)));
+        } catch (Exception e) {
+            String m = String.valueOf(e.getMessage());
+            System.out.println("DECODE_ERROR " + (m.length() > 2000 ? m.substring(0, 2000) : m));
+            System.exit(2);
+            return;
+        }
+
+        System.out.println("decoded OK  minY=" + settings.noiseSettings().minY()
+            + " height=" + settings.noiseSettings().height()
+            + " top=" + (settings.noiseSettings().minY() + settings.noiseSettings().height() - 1)
+            + " sea=" + settings.seaLevel());
+
+        RandomState rs = RandomState.create(
+            settings, lookup.lookupOrThrow(Registries.NOISE), 12345L);
+        DensityFunction fd = rs.router().finalDensity();
+
+        StringBuilder sb = new StringBuilder("x,z,surface\n");
+        long t0 = System.currentTimeMillis();
+        for (int gz = 0; gz < grid; gz++) {
+            for (int gx = 0; gx < grid; gx++) {
+                int x = originX + gx * spacing, z = originZ + gz * spacing;
+                int surface = minY - 1;
+                for (int y = minY + height - 1; y >= minY; y--) {
+                    final int bx = x, by = y, bz = z;
+                    double d = fd.compute(new DensityFunction.FunctionContext() {
+                        public int blockX() { return bx; }
+                        public int blockY() { return by; }
+                        public int blockZ() { return bz; }
+                    });
+                    if (d > 0.0) { surface = y; break; }
+                }
+                sb.append(x).append(',').append(z).append(',').append(surface).append('\n');
+            }
+        }
+        Files.writeString(out, sb.toString());
+        System.out.println("PROBE_TIME_MS " + (System.currentTimeMillis() - t0)
+            + " columns=" + (grid * grid));
+    }
+}
+"""
+
+
+def percentile(sorted_vals, q):
+    if not sorted_vals:
+        return float("nan")
+    k = (len(sorted_vals) - 1) * q
+    lo, hi = int(k), min(int(k) + 1, len(sorted_vals) - 1)
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (k - lo)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--settings", required=True, help="noise settings json (expanded)")
+    ap.add_argument("--min-y", type=int, default=-128)
+    ap.add_argument("--height", type=int, default=640)
+    ap.add_argument("--grid", type=int, default=24, help="grid is grid x grid columns")
+    ap.add_argument("--spacing", type=int, default=64, help="blocks between columns")
+    ap.add_argument("--quiet", action="store_true", help="summary only")
+    ap.add_argument("--csv-out", default=None,
+                    help="also copy the sampled surface grid here (x,z,height)")
+    ap.add_argument("--origin-x", type=int, default=0,
+                    help="world X of the first sampled column (default 0)")
+    ap.add_argument("--origin-z", type=int, default=0,
+                    help="world Z of the first sampled column (default 0)")
+    args = ap.parse_args()
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    cp_file = root / "build" / "probe-cp.txt"
+    if not cp_file.exists():
+        print(f"missing {cp_file}; run: gradlew.bat printProbeClasspath", file=sys.stderr)
+        return 2
+    cp = cp_file.read_text(encoding="utf-8").strip()
+
+    work = pathlib.Path(tempfile.mkdtemp(prefix="probe-"))
+    java_file = work / "TerrainProbe.java"
+    java_file.write_text(SRC, encoding="utf-8")
+    out_csv = work / "surface.csv"
+
+    cmd = [
+        JAVA, "-cp", cp, str(java_file),
+        str(pathlib.Path(args.settings).resolve()),
+        str(args.min_y), str(args.height), str(out_csv),
+        str(args.grid), str(args.spacing),
+        str(args.origin_x), str(args.origin_z),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    print(proc.stdout.encode("utf-8", "replace").decode("utf-8", "replace").strip())
+    if proc.stderr.strip():
+        print("STDERR:", proc.stderr[:3000].encode("ascii", "replace").decode("ascii"))
+    if proc.returncode != 0 or not out_csv.exists():
+        return proc.returncode or 1
+
+    if args.csv_out:
+        dest = pathlib.Path(args.csv_out)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(out_csv, dest)
+
+    rows = []
+    for line in out_csv.read_text(encoding="utf-8").splitlines()[1:]:
+        if not line.strip():
+            continue
+        x, z, s = line.split(",")
+        rows.append((int(x), int(z), int(s)))
+
+    surfaces = sorted(r[2] for r in rows)
+    lo, hi = args.min_y, args.min_y + args.height - 1
+    real = [s for s in surfaces if s > lo]  # drop "no terrain" columns
+
+    print()
+    print(f"columns sampled : {len(surfaces)}  (grid {args.grid}x{args.grid}, spacing {args.spacing})")
+    print(f"container       : {lo} .. {hi}")
+    print(f"no terrain      : {len(surfaces) - len(real)}")
+    if real:
+        print(f"surface min     : {min(real)}")
+        print(f"surface p50     : {percentile(real, 0.50):.0f}")
+        print(f"surface p90     : {percentile(real, 0.90):.0f}")
+        print(f"surface p99     : {percentile(real, 0.99):.0f}")
+        print(f"surface max     : {max(real)}")
+        span = hi - lo
+        print(f"ceiling used    : {(max(real) - lo) / span * 100:.1f}% of container height")
+
+        # Headroom / plateau check. The final_density router fades its output to
+        # zero near the ceiling, so any peak that gets too close is chopped by
+        # that fade and turns into a flat table top instead of a ridge. A healthy
+        # mountain preset keeps its summits well under the fade's foot and only a
+        # handful of columns in the top few dozen blocks.
+        top_gap = hi - max(real)
+        near_top = sum(1 for s in real if s >= hi - 32)
+        print(f"headroom        : {top_gap} blocks below container top")
+        print(f"columns in top 32 blocks: {near_top} ({near_top/len(real)*100:.2f}%)")
+
+        # Slope: how steep the terrain actually is, in blocks of rise per block
+        # of run. This is the number that separates plausible mountains from a
+        # vertically-stretched wall, which the height maximum alone cannot show.
+        import math
+        slopes = []
+        for dz in range(args.grid):
+            for dx in range(args.grid - 1):
+                a = rows[dz * args.grid + dx][2]
+                b = rows[dz * args.grid + dx + 1][2]
+                slopes.append(abs(b - a) / args.spacing)
+            if dz < args.grid - 1:
+                for dx in range(args.grid):
+                    a = rows[dz * args.grid + dx][2]
+                    b = rows[(dz + 1) * args.grid + dx][2]
+                    slopes.append(abs(b - a) / args.spacing)
+        slopes.sort()
+        print()
+        print("slope (rise/run, sampled at %d-block spacing):" % args.spacing)
+        print(f"  p50  {percentile(slopes, 0.50):.3f}   p90  {percentile(slopes, 0.90):.3f}"
+              f"   p99  {percentile(slopes, 0.99):.3f}   max {max(slopes):.3f}")
+        steep = sum(1 for s in slopes if s > 1.0)
+        print(f"  columns steeper than 45 deg: {steep}/{len(slopes)} = {steep/len(slopes)*100:.1f}%")
+
+        print()
+        bands = 10
+        counts = [0] * bands
+        for s in real:
+            idx = min(bands - 1, int((s - lo) / span * bands))
+            counts[idx] += 1
+        print("vertical distribution (10 bands, low -> high):")
+        for i, c in enumerate(counts):
+            a = lo + span * i / bands
+            b = lo + span * (i + 1) / bands
+            bar = "#" * int(round(c / max(counts) * 40)) if max(counts) else ""
+            print(f"  {a:6.0f}..{b:6.0f} {c:5d} {bar}")
+
+    if not args.quiet:
+        print()
+        print("sample rows:")
+        for r in rows[:12]:
+            print(f"  x={r[0]:6d} z={r[1]:6d} surface={r[2]}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
