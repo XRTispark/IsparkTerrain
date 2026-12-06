@@ -4,6 +4,10 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 
 > 本项目**只发布 mod（jar）**，不提供独立数据包。所有世界生成数据随 jar 分发。
 
+> **要接着开发？** 先读 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。它记录了完整的
+> 参数快照、已验证的 API 契约、8 个走过的坑、以及未完成工作（结构适配 / 生物群系梯度）
+> 的具体起点。本 README 面向使用者。
+
 ## 构建
 
 需要 JDK 21。若未安装，可直接用 Minecraft 自带的运行时：
@@ -118,8 +122,11 @@ Minecraft 硬约束：`min_y + height ≤ 2032`，`height ∈ [16, 4064]`。
 | `tools/tune_shape.py` | 噪声尺度变体扫描（A–O） |
 | `tools/analyze_surface.py` | 从 CSV 计算 p50/p90/p99、land%、steep%、λ |
 | `tools/read_world.py` | 读 Anvil 区块高度图（OCEAN_FLOOR） |
+| `tools/column_surface.py` | 直接解 `block_states` 取岩石面（绕过冰/雪/结构污染） |
+| `tools/cmp_csv.py` | 按 (x,z) join 两个 surface CSV 并统计差异 |
 | `tools/density_column.py` | 逐 Y 打印单列的 final/initial 密度，用于对账 |
-| `tools/rcon.py` | RCON 客户端 |
+| `tools/rcon.py` / `tools/rcon_long.py` | RCON 客户端（后者为长耗时命令准备，1800s 超时） |
+| `tools/render_map.py` | 把 surface CSV 渲染成俯视 PNG（需要 Pillow） |
 | `tools/fetch_mcjars.py` | 并行分块下载 Minecraft jar |
 | `tools/fetch_assets.py` | 并行下载游戏资源 |
 
@@ -140,17 +147,17 @@ python tools\terrain_probe.py --settings build\expanded.json --min-y -512 --heig
 
 ```powershell
 # 1. 启动服务端，forceload 窗口（上限 256 区块），save-all flush
-python build\rcon_long.py "forceload add 3056 -3088 3311 -2833"
-python build\rcon_long.py "save-all flush"
+python tools\rcon_long.py "forceload add 3056 -3088 3311 -2833"
+python tools\rcon_long.py "save-all flush"
 
 # 2. 从区块 block_states 直接提取岩石面（绕过被冰/雪/结构污染的高度图）
-python build\column_surface.py --world run\terrain2048 --grid 32 --spacing 16 ^
+python tools\column_surface.py --world run\terrain2048 --grid 32 --spacing 16 ^
     --origin-x 3056 --origin-z -3088 --csv build\rock_mtn.csv
 
 # 3. 与离线探针同窗口比对
 python tools\terrain_probe.py --settings build\expanded.json --min-y -512 --height 2048 ^
     --grid 32 --spacing 16 --origin-x 3056 --origin-z -3088 --csv-out build\probe_mtn.csv --quiet
-python build\cmp_csv.py build\probe_mtn.csv build\rock_mtn.csv probe rock
+python tools\cmp_csv.py build\probe_mtn.csv build\rock_mtn.csv probe rock
 ```
 
 对账结果（排除 10 个被试炼密室结构占用的列）：314 列中
