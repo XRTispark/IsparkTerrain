@@ -1,0 +1,28 @@
+{
+  "input": {
+    "argument1": 0.45,
+    "argument2": {
+      "argument1": 0.0078125,
+      "argument2": {
+        "argument1": "minecraft:issparkterrain/surface_pred",
+        "argument2": {
+          "argument1": -1.0,
+          "argument2": {
+            "from_value": -512,
+            "from_y": -512,
+            "to_value": 1536,
+            "to_y": 1536,
+            "type": "minecraft:y_clamped_gradient"
+          },
+          "type": "minecraft:mul"
+        },
+        "type": "minecraft:add"
+      },
+      "type": "minecraft:mul"
+    },
+    "type": "minecraft:add"
+  },
+  "max": 2.0,
+  "min": -1.5,
+  "type": "minecraft:clamp"
+}

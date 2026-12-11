@@ -20,7 +20,9 @@ import json
 import pathlib
 import zipfile
 
-MC_JAR = pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.4/minecraft-common.jar"
+import _javaenv
+
+MC_JAR = _javaenv.PROJECT / ".gradle-home/caches/fabric-loom/1.21.4/minecraft-common.jar"
 DF_PREFIX = "data/minecraft/worldgen/density_function/"
 
 

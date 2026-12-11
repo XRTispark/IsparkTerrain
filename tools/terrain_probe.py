@@ -27,9 +27,9 @@ import subprocess
 import sys
 import tempfile
 
-JAVA = os.path.expandvars(
-    r"%APPDATA%\.minecraft\runtime\java-runtime-delta\bin\java.exe"
-)
+import _javaenv
+
+JAVA = _javaenv.java()
 
 SRC = r"""
 import com.mojang.serialization.*;
@@ -141,7 +141,7 @@ def main() -> int:
         return 2
     cp = cp_file.read_text(encoding="utf-8").strip()
 
-    work = pathlib.Path(tempfile.mkdtemp(prefix="probe-"))
+    work = pathlib.Path(tempfile.mkdtemp(prefix="probe-", dir=_javaenv.scratch_dir()))
     java_file = work / "TerrainProbe.java"
     java_file.write_text(SRC, encoding="utf-8")
     out_csv = work / "surface.csv"
@@ -174,6 +174,8 @@ def main() -> int:
         rows.append((int(x), int(z), int(s)))
 
     surfaces = sorted(r[2] for r in rows)
+    # Everything below works from `rows`; the scratch compile dir can go.
+    shutil.rmtree(work, ignore_errors=True)
     lo, hi = args.min_y, args.min_y + args.height - 1
     real = [s for s in surfaces if s > lo]  # drop "no terrain" columns
 

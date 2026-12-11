@@ -19,27 +19,48 @@
 
 ### 1.1 JDK
 
-机器上**没有独立的 JDK**，用 Minecraft 自带的运行时即可（它是完整 JDK 21，含 `javac`/`javap`）：
+机器上**没有独立安装的 JDK**，用 Minecraft 自带的运行时即可（它是完整 JDK 21，含 `javac`/`javap`）。
+该运行时已复制进仓库：`toolchain\java-runtime-delta\`（94.4 MB，OpenJDK 21.0.7 Microsoft），
+**不需要**再做任何环境变量设置——`gradlew.bat` 与所有 `tools\*.py` 都会自动用它：
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\34784\AppData\Roaming\.minecraft\runtime\java-runtime-delta"
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+.\gradlew.bat --version        # Daemon JVM: ...\toolchain\java-runtime-delta
 ```
 
-OpenJDK 21.0.7 (Microsoft)。系统未设 `JAVA_HOME`，每次新开 shell 都要重设。
+想换 JDK：python 脚本读 `ISSPARK_JAVA`；`gradlew.bat` 优先用已有的 `JAVA_HOME`，
+没有才回落到 `toolchain\`。
 
 ### 1.2 构建
 
 ```powershell
-.\gradlew.bat build --no-daemon      # 产物 build\libs\issparkterrain-0.1.0.jar（约 28 KB）
-.\gradlew.bat runClient              # 客户端（首次会下资源，见 1.3）
+.\gradlew.bat build --no-daemon      # 产物 build\libs\issparkterrain-0.1.0.jar（约 31 KB）
+.\gradlew.bat runClient              # 客户端（首次会下资源，见 1.4）
 .\gradlew.bat runServer --no-daemon  # 服务端（需 run/eula.txt = eula=true）
 ```
 
-Gradle 9.5.1 由 wrapper 自带，缓存在 `~/.gradle/wrapper/dists/gradle-9.5.1-bin/`。
+Gradle 9.5.1 由 wrapper 自带，发行版与所有依赖都缓存在仓库内的 `.gradle-home\`（`wrapper\dists\gradle-9.5.1-bin\`），
+**不再写 `~/.gradle`**。
+
+### 1.3 构建/临时目录全部在仓库内
+
+`gradlew.bat` 顶部注入了一段 `ISSPARK_*` 设置（在 `setlocal` **之前**，否则会在 execute 行的
+`endlocal` 中被清掉，Gradle 又跑回 C 盘建 daemon）：
+
+| 变量 | 指向 | 内容 |
+|---|---|---|
+| `GRADLE_USER_HOME` | `.gradle-home\` | 依赖缓存、wrapper 发行版、daemon 日志（966 MB） |
+| `TMP` / `TEMP` | `.tmp\` | 编译临时文件、探针 scratch 目录 |
+| `JAVA_HOME` | `toolchain\java-runtime-delta\` | 仓库内 JDK 21 |
+
+两者都带 `if not defined` 守卫，所以想临时用全局缓存只需 `set ISSPARK_USE_GLOBAL_CACHE=1`。
+`.gitignore` 已排除 `.gradle-home/`、`.tmp/`、`toolchain/`（共约 1.1 GB，不入库）。
+
 **不要用 `--configuration-cache`**（`gradle.properties` 已显式关掉，见 Loom issue #1349）。
 
-### 1.3 两个已知的网络坑（已备好工具）
+**`clean` 会删掉 `build\` 下的一切**，包括 `probe-cp.txt`、`expanded.json`、探针 CSV。所以
+**日志一律写 `.tmp\`**，分析产物要么重新生成、要么放到 `build` 之外。
+
+### 1.4 两个已知的网络坑（已备好工具）
 
 | 症状 | 原因 | 解法 |
 |---|---|---|
@@ -53,11 +74,17 @@ Python `ThreadPoolExecutor` 限并发。不要用 `curl -K config --parallel`—
 
 另外 bmclapi 的 GET 会返回 302，配置里缺 `location` 会写出 0 字节文件（HEAD 请求返回 200 具有欺骗性）。
 
-### 1.4 Python
+### 1.5 Python
 
 - 系统 Python：`C:\Users\34784\AppData\Local\Python\pythoncore-3.15-64\python.exe`（**无 PIL**）
 - 带 PIL 的运行时：`C:\Users\34784\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`
-  （只有 `build/render_map.py` 这类绘图脚本需要它）
+  （只有 `tools\render_map.py` 这类绘图脚本需要它）
+
+`tools\_javaenv.py` 统一解析 JDK / scratch 目录，所有探针脚本都通过它取 `java.exe`、`javac.exe`
+和 `tempfile` 目录，因此脚本可以从任何 cwd 启动，也不会往 C 盘写东西。脚本里的相对路径参数
+用 `_javaenv.path(...)` 绝对化（Java 子进程的 cwd 不是项目根）。
+
+构建脚本本身也可用 `python`（Store 别名不可用，请写全路径或把上面的解释器加进 PATH）。
 
 ---
 
@@ -67,6 +94,7 @@ Python `ThreadPoolExecutor` 限并发。不要用 `curl -K config --parallel`—
 build.gradle             # Loom 1.17.21 + 自定义任务 printProbeClasspath
 gradle.properties        # 版本钉选（见 2.1）
 settings.gradle
+gradlew.bat              # 顶部注入 ISSPARK_*：GRADLE_USER_HOME/TMP/JAVA_HOME 都指向仓库内
 src/main/java/com/isspark/terrain/
     IsparkTerrain.java                       # 空壳 ModInitializer，只打日志
     mixin/NoiseBasedChunkGeneratorMixin.java  # **唯一的逻辑代码**：熔岩线重锚
@@ -75,8 +103,11 @@ src/client/java/com/isspark/terrain/client/
 src/main/resources/
     fabric.mod.json                          # modid=issparkterrain，依赖 loader>=0.19.5 / ~1.21.4 / java>=21
     issparkterrain.mixins.json               # 注册 NoiseBasedChunkGeneratorMixin
-    data/minecraft/...                       # **18 个世界生成 JSON，全部交付物**（见 3.1）
-tools/                                       # 20 个 Python 脚本（见第 6 节）
+    data/minecraft/...                       # **世界生成 JSON，全部交付物**（见 3.1）
+tools/                                       # Python 脚本（见第 6 节）；_javaenv.py 是公共路径解析
+.gradle-home/                                # Gradle 用户目录（缓存 966 MB，已 gitignore）
+.tmp/                                        # 临时/scratch（已 gitignore）
+toolchain/java-runtime-delta/                # 仓库内 JDK 21（94 MB，已 gitignore）
 .trae/documents/                             # 早期调研与计划（历史文档，结论已被 README 取代）
 README.md                                    # 面向使用者的说明
 docs/DEVELOPMENT.md                          # 本文件
@@ -100,7 +131,7 @@ archives_base_name=issparkterrain
 
 ---
 
-## 3. 数据层：18 个 JSON
+## 3. 数据层：22 个 JSON
 
 ```
 data/minecraft/
@@ -108,8 +139,12 @@ data/minecraft/
 ├── dimension_type/overworld.json         571 B  min_y/height/logical_height
 └── worldgen/
     ├── noise_settings/overworld.json    112 KB  noise_router / surface_rule / sea_level
+    ├── structure/
+    │   ├── ancient_city.json            1.1 KB start_height 改负偏移（无 heightmap 投影）
+    │   └── trial_chambers.json          4.2 KB 同上
     └── density_function/
         ├── shift_x.json, shift_z.json
+        ├── issparkterrain/{biome_continents, climate_depth}.json   气候/群系梯度重映射
         ├── overworld/{base_3d_noise, continents, depth, erosion, ridges}.json
         ├── overworld/caves/{entrances, noodle, spaghetti_2d}.json
         └── overworld_amplified/{depth, factor, jaggedness, offset, sloped_cheese}.json
@@ -311,7 +346,8 @@ PROBE_TIME_MS ≈ 545000（约 9 分钟）
     minecraft-common-<hash>-1.21.4-loom.mappings.1_21_4.layered+hash.2198-v2.jar
 ```
 
-**不要**用 `~/.gradle/caches/fabric-loom/1.21.4/minecraft-common.jar`——那个不含 `net/minecraft` 类，
+**不要**用 `.gradle-home/caches/fabric-loom/1.21.4/minecraft-common.jar`（即旧文档里的
+`~/.gradle/caches/fabric-loom/1.21.4/minecraft-common.jar`）——那个不含 `net/minecraft` 类，
 只有 `data/`、`obfuscate/`、`server/`、`util/`，javap 会报类找不到。
 
 | 类型 | 契约 |
@@ -339,7 +375,8 @@ clamp, spline, range_choice, weird_scaled_sampler, end_islands, beardifier
 
 ## 6. 工具链详解
 
-所有脚本都从**项目根目录**运行（内部用相对路径）。`tools/` 下 20 个：
+所有脚本都可以从**任意目录**运行：`tools/_javaenv.py` 把 JDK、scratch 目录和 CLI 相对路径
+统一按项目根解析（`_javaenv.path()`），探针的 Scratch 落在 `.tmp\`。`tools/` 下有 28 个 `.py`（含 `_javaenv.py`）。
 
 ### 6.1 生成 / 探针
 
@@ -390,7 +427,7 @@ python tools\fit_quantile.py --baseline build\bigmap.csv ^
 | `cmp_csv.py` | 按 (x,z) join 两个 surface CSV 并统计 exact/±2/±8 与最差列 |
 | `rcon.py` | RCON 客户端（默认 timeout 30s） |
 | `rcon_long.py` | 同上，但每条命令新建连接 + 1800s 超时（`forceload`/`save-all` 必需） |
-| `render_map.py` | surface CSV → 俯视 PNG（需 Pillow，见 1.4） |
+| `render_map.py` | surface CSV → 俯视 PNG（需 Pillow，见 1.5） |
 
 ⚠️ `read_world.py` 读的是**世界自己的高度图**，不是方块。两个坑：
 1. 必须用 **OCEAN_FLOOR** 高度图（`MOTION_BLOCKING` 会把海洋列算高 80+ 格）。
@@ -405,6 +442,25 @@ python tools\fit_quantile.py --baseline build\bigmap.csv ^
 |---|---|
 | `fetch_mcjars.py` | 并行分块下 MC client/server jar 到 Loom 缓存 |
 | `fetch_assets.py` | 并行下 4041 个资源对象（每对象一次独立 curl） |
+
+### 6.5 生物群系 / 结构
+
+| 脚本 | 用途 |
+|---|---|
+| `climate_probe.py` | 打印 6 个气候参数（continents/erosion/depth/weirdness/temp/vegetation）与所选群系、地表高度 |
+| `fit_climate.py` | 气候参数缩放拟合（把 MC 气候分布拉伸到目标振幅） |
+| `fit_biome.py` | 群系梯度拟合：`--point-raw` / `--point-final` / `--build` / `--dry-run` |
+| `biome_gradient.py` | 群系梯度实测与写回（`--measure` / `--apply` / `--dry-run`） |
+| `scan_biomes.py` | 扫描已生成世界的区块群系（`--world --chunk-x --chunk-z --size` / `--all`） |
+| `scan_structure.py` | 扫描结构中实际放置的方块，验证高度锚点（`--chunk-x --chunk-z --size --blocks`） |
+| `fit_structures.py` | 重锚没有 heightmap 投影的原版结构（`start_height` 视为相对地表偏移）；`--dry-run` 只报告 |
+| `decode_column.py` | 解码单列方块状态，排查结构/流体 |
+| `analyze_surface.py` | surface CSV 统计（`--sea` / `--detrend`） |
+
+**结构锚点的关键机制**（`JigsawPlacement`）：有 `project_start_to_heightmap` 时
+`y = startHeight.sample() + getFirstFreeHeight()`（相对偏移，容器高度无关，**不要动**：
+村庄/掠夺者前哨绝对 0、trail ruins 地表下 15）；没有投影时 `start_height` 是绝对 Y，
+在 2048 容器里会飘，必须改成负的地表偏移。所以 `fit_structures.py` 只处理后者。
 
 ---
 

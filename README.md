@@ -10,18 +10,20 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 
 ## 构建
 
-需要 JDK 21。若未安装，可直接用 Minecraft 自带的运行时：
-
-```powershell
-$env:JAVA_HOME = "$env:APPDATA\.minecraft\runtime\java-runtime-delta"
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-```
+需要 JDK 21。本地工作副本里已放好一份（`toolchain\java-runtime-delta`，OpenJDK 21.0.7），
+**不需要安装 JDK、也不需要设置任何环境变量**：
 
 ```powershell
 .\gradlew.bat build          # 产物：build\libs\issparkterrain-0.1.0.jar
 .\gradlew.bat runClient      # 本地测试
 .\gradlew.bat runServer      # 服务端测试（需 run/eula.txt）
 ```
+
+所有依赖缓存、临时文件和 JDK 都放在仓库目录内（`.gradle-home\`、`.tmp\`、`toolchain\`，
+共约 1.1 GB，都在 `.gitignore` 里，不入库），不会写入 `C:\Users\...`。
+裸克隆没有这三者时，`gradlew` 会退回用 `JAVA_HOME` / `PATH` 上的 JDK 与机器级 Gradle 缓存，
+也可以手动补：`toolchain\` 放一份 JDK 21，首次构建会把缓存下载到 `.gradle-home\`。
+想改回机器级缓存就 `set ISSPARK_USE_GLOBAL_CACHE=1`。
 
 ### 若首次构建卡在下载 Minecraft jar
 

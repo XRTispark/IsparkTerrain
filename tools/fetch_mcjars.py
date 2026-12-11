@@ -22,6 +22,8 @@ import time
 import urllib.error
 import urllib.request
 
+import _javaenv
+
 # Filled in from .gradle-free source: the Mojang version manifest for 1.21.4.
 # sha1/size are the authoritative values; any mismatch means a corrupt download.
 JARS = {
@@ -48,7 +50,7 @@ JARS = {
     },
 }
 
-CACHE = pathlib.Path(os.path.expanduser("~")) / ".gradle/caches/fabric-loom/1.21.4"
+CACHE = _javaenv.PROJECT / ".gradle-home/caches/fabric-loom/1.21.4"
 
 _print_lock = threading.Lock()
 

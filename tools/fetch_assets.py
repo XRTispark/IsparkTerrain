@@ -28,6 +28,8 @@ import subprocess
 import sys
 import time
 
+import _javaenv
+
 MC_VERSION = "1.21.4"
 INDEX_NAME = "1.21.4-19.json"
 INDEX_URL = (
@@ -42,7 +44,7 @@ MIRRORS = [
     "https://resources.download.minecraft.net/{aa}/{h}",
 ]
 
-CACHE = pathlib.Path(os.path.expanduser("~")) / ".gradle/caches/fabric-loom"
+CACHE = _javaenv.PROJECT / ".gradle-home/caches/fabric-loom"
 ASSETS = CACHE / "assets"
 OBJECTS = ASSETS / "objects"
 

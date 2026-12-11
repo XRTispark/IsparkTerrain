@@ -8,11 +8,14 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 
-JAVA = os.path.expandvars(r"%APPDATA%\.minecraft\runtime\java-runtime-delta\bin\java.exe")
+import _javaenv
+
+JAVA = str(_javaenv.java())
 
 SRC = r"""
 import com.mojang.serialization.*;
@@ -93,27 +96,27 @@ def main() -> int:
     ap.add_argument("--z", type=int, required=True)
     args = ap.parse_args()
 
-    cp_file = pathlib.Path("build/probe-cp.txt")
+    cp_file = _javaenv.PROJECT / "build" / "probe-cp.txt"
     if not cp_file.exists():
-        print("missing build/probe-cp.txt -- run: gradlew printProbeClasspath")
+        print(f"missing {cp_file} -- run: gradlew printProbeClasspath")
         return 2
     classpath = cp_file.read_text().strip()
 
-    work = pathlib.Path(tempfile.mkdtemp(prefix="dcol_"))
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dcol_", dir=_javaenv.scratch_dir()))
     src = work / "DensityColumn.java"
     src.write_text(SRC)
-    javac = pathlib.Path(JAVA).with_name("javac.exe")
-    r = subprocess.run([str(javac), "-cp", classpath, "-d", str(work), str(src)],
+    r = subprocess.run([_javaenv.javac(), "-cp", classpath, "-d", str(work), str(src)],
                        capture_output=True, text=True, errors="replace")
     if r.returncode != 0:
         print(r.stdout, r.stderr)
         return 3
     r = subprocess.run([JAVA, "-Djava.awt.headless=true", "-cp", f"{work}{os.pathsep}{classpath}",
-                        "DensityColumn", args.settings, str(args.x), str(args.z)],
+                        "DensityColumn", _javaenv.path(args.settings), str(args.x), str(args.z)],
                        capture_output=True, text=True, errors="replace")
     print(r.stdout)
     if r.returncode != 0:
         print(r.stderr)
+    shutil.rmtree(work, ignore_errors=True)
     return r.returncode
 
 

@@ -1,0 +1,23 @@
+{
+  "spline": {
+    "coordinate": "minecraft:overworld_amplified/offset",
+    "points": [
+      {
+        "derivative": 0.565805,
+        "location": -0.7871,
+        "value": -1.05
+      },
+      {
+        "derivative": 0.0,
+        "location": 0.759368,
+        "value": -0.175
+      },
+      {
+        "derivative": 1.699372,
+        "location": 1.4508,
+        "value": 1.0
+      }
+    ]
+  },
+  "type": "minecraft:spline"
+}

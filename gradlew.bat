@@ -23,6 +23,24 @@
 @rem
 @rem ##########################################################################
 
+@rem ---------------------------------------------------------------------------
+@rem IsparkTerrain: keep every build cache and temp file inside the project so
+@rem nothing is written to the user profile / C: drive.
+@rem   .gradle-home  Gradle user home (dependencies, wrapper dists, daemon logs)
+@rem   toolchain     bundled JDK 21 (falls back to JAVA_HOME / PATH when absent)
+@rem   .tmp          scratch temp directory
+@rem These are set BEFORE setlocal so that they survive the endlocal on the
+@rem execute line and reach the Gradle process. Set ISSPARK_USE_GLOBAL_CACHE=1
+@rem to opt back into the machine-wide cache.
+@rem ---------------------------------------------------------------------------
+set "ISSPARK_APP_HOME=%~dp0"
+if not defined ISSPARK_USE_GLOBAL_CACHE (
+    if not defined GRADLE_USER_HOME set "GRADLE_USER_HOME=%ISSPARK_APP_HOME%.gradle-home"
+    if not defined TMP set "TMP=%ISSPARK_APP_HOME%.tmp"
+    if not defined TEMP set "TEMP=%ISSPARK_APP_HOME%.tmp"
+)
+if not defined JAVA_HOME if exist "%ISSPARK_APP_HOME%toolchain\java-runtime-delta\bin\java.exe" set "JAVA_HOME=%ISSPARK_APP_HOME%toolchain\java-runtime-delta"
+
 @rem Set local scope for the variables, and ensure extensions are enabled
 setlocal EnableExtensions
 

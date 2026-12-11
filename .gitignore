@@ -27,5 +27,11 @@ gradle-*-bin.zip
 __pycache__/
 *.pyc
 
+# Project-local Gradle user home, scratch temp and bundled JDK
+# (see the ISSPARK_* block at the top of gradlew.bat)
+.gradle-home/
+.tmp/
+toolchain/
+
 # Local reference material (not redistributable)
 build/ref/

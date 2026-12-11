@@ -33,13 +33,15 @@ import sys
 import tempfile
 import zipfile
 
+import _javaenv
+
 MIN_Y_OLD = -64
 HEIGHT_OLD = 384
 SEA_LEVEL_OLD = 63
 
 MC_JAR = (
-    pathlib.Path.home()
-    / ".gradle/caches/fabric-loom/1.21.4/minecraft-common.jar"
+    _javaenv.PROJECT
+    / ".gradle-home/caches/fabric-loom/1.21.4/minecraft-common.jar"
 )
 
 DATA_ROOT = "data/minecraft/worldgen"
@@ -227,7 +229,7 @@ def main() -> int:
 
     remap = Remapper(min_y_new, args.height)
 
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(dir=_javaenv.scratch_dir()) as td:
         root = load_vanilla(pathlib.Path(td))
         settings_src = root / DATA_ROOT / "noise_settings" / settings_file
         settings = json.loads(settings_src.read_text(encoding="utf-8-sig"))
