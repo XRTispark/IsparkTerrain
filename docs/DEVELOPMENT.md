@@ -3,7 +3,7 @@
 > 面向下一个接手这个仓库的人（或未来的自己）。读完这份文档应能：理解地形为什么长这样、
 > 怎么改、怎么验证、哪里还有坑。
 >
-> 状态基线：**v0.1.0，地形部分已完成并验证；结构/生物群系适配尚未开始。**
+> 状态基线：**v0.2.0-dev，地形 / 结构 / 生物群系三段均已适配并验证；LICENSE 与 CI 已补齐。**
 
 ---
 
@@ -27,6 +27,27 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 ```
 
 OpenJDK 21.0.7 (Microsoft)。系统未设 `JAVA_HOME`，每次新开 shell 都要重设。
+
+### 1.1b Linux / CI 环境（v0.2 新增）
+
+```bash
+mise install java@21.0.13.1+2.0.LTS
+export JAVA_HOME=/root/.local/share/mise/installs/java/21.0.13.1+2.0.LTS
+export PATH="$JAVA_HOME/bin:$PATH"
+
+# 代理只注入当前 shell，绝不写进 gradle.properties
+export JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=18080 \
+  -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=18080 \
+  -Dhttp.nonProxyHosts='localhost|127.0.0.1'"
+
+sh gradlew build --no-daemon           # wrapper 无可执行位，用 sh
+sh gradlew printProbeClasspath --no-daemon
+```
+
+- 默认 JDK 是 25，Loom 需要 21，必须显式切。
+- shell 有 `http_proxy/https_proxy` 但 JVM 不读，必须走 `JAVA_TOOL_OPTIONS`。
+- `tools/` 下的探针按 `JAVA_HOME/bin` → `PATH` 找 `java`/`javac`，不再硬编码 Windows 路径。
+- CI 见 `.github/workflows/build.yml`：Temurin 21 + `sh gradlew build --no-daemon`，不跑探针。
 
 ### 1.2 构建
 
@@ -75,8 +96,10 @@ src/client/java/com/isspark/terrain/client/
 src/main/resources/
     fabric.mod.json                          # modid=issparkterrain，依赖 loader>=0.19.5 / ~1.21.4 / java>=21
     issparkterrain.mixins.json               # 注册 NoiseBasedChunkGeneratorMixin
-    data/minecraft/...                       # **18 个世界生成 JSON，全部交付物**（见 3.1）
-tools/                                       # 20 个 Python 脚本（见第 6 节）
+    data/minecraft/...                       # **20 个世界生成 JSON，全部交付物**（见 3.1）
+tools/                                       # 21 个 Python 脚本（见第 6 节）
+.github/workflows/build.yml                  # CI：Temurin 21 + sh gradlew build
+LICENSE                                      # MIT，随 jar 打包
 .trae/documents/                             # 早期调研与计划（历史文档，结论已被 README 取代）
 README.md                                    # 面向使用者的说明
 docs/DEVELOPMENT.md                          # 本文件
@@ -100,7 +123,7 @@ archives_base_name=issparkterrain
 
 ---
 
-## 3. 数据层：18 个 JSON
+## 3. 数据层：20 个 JSON
 
 ```
 data/minecraft/
@@ -261,6 +284,27 @@ y_clamped_gradient  y 1451..1536  value 1.0..0.0
 
 其它 `y_clamped_gradient`：底部 `-512..-384 0→1`；洞穴 `-224..-11 0.3→0`。
 
+### 3.4 v0.2 新增的两类数据改动
+
+**surface_rule 绝对 Y 重锚**（`noise_settings/overworld.json`，10 处 `anchor.absolute`）。
+按海平面比例缩放：`newY = round(165 + (oldY - 63) × 5.3333)`。
+
+| 旧 | 新 | 用途 |
+|---|---|---|
+| 60 | 149 | 红树林沼泽水面下沿 |
+| 62 | 160 | 沼泽水面下沿 |
+| 63 | 165 | 海平面（4 处） |
+| 74 | 224 | 恶地分层（2 处） |
+| 97 | 346 | 恶地粗土 |
+| 256 | 1194 | 橙色陶土上限 |
+
+只改 `surface_rule` 里 `y_above` 的 `anchor`；`vertical_gradient` 的 `above_bottom` 与
+`y_clamped_gradient` 的 1451/1536 不要动。
+
+**结构覆盖**（`worldgen/structure/{ancient_city,trial_chambers}.json`）：由
+`tools/adapt_structures.py --apply` 生成，只改无 `project_start_to_heightmap` 的地下结构，
+详见 9.1。
+
 ---
 
 ## 4. 实测数据（验收基线）
@@ -339,7 +383,7 @@ clamp, spline, range_choice, weird_scaled_sampler, end_islands, beardifier
 
 ## 6. 工具链详解
 
-所有脚本都从**项目根目录**运行（内部用相对路径）。`tools/` 下 20 个：
+所有脚本都从**项目根目录**运行（内部用相对路径）。`tools/` 下 21 个：
 
 ### 6.1 生成 / 探针
 
@@ -348,7 +392,8 @@ clamp, spline, range_choice, weird_scaled_sampler, end_islands, beardifier
 | `regen_worldgen.py` | 从原版 jar 重新生成全部 worldgen JSON | `--height 2048 --min-y -512 --preset amplified` |
 | `expand_density.py` | 把 `minecraft:overworld/depth` 这类引用**内联展开** | `--settings <path> --out <path>` |
 | `terrain_probe.py` | 用真实 MC codec 采样 `final_density`，输出剖分位 | `--settings --min-y --height --grid --spacing --origin-x --origin-z --csv-out --quiet` |
-| `density_column.py` | 逐 Y 打印单列 final/initial 密度 | `--settings --x --z` |
+| `density_column.py` | 逐 Y 打印单列 final/initial 密度；`--depth-scan` 采样 `depth` 路由，`--biome-scan` 统计各高度实际选中的群系 | `--settings --x --z` / `--depth-scan` / `--biome-scan --dimension --ys --grid --spacing` |
+| `adapt_structures.py` | 把无 heightmap 投影的地下结构 `absolute` 改成 `above_bottom` | 无参数=表格预览；`--apply` 写覆盖文件 |
 
 **`expand_density.py` 不能省。** 探针离线运行，不内联的话密度函数引用会解析到
 **原版**数据而非模组覆盖值——测出来是原版地形，**而且不报错**。这是本项目最贵的坑之一。
@@ -503,9 +548,9 @@ climate 除数一旦 ≥2×，地形整体塌成无地形（max 变负 = 该列�
 
 ---
 
-## 9. 未完成的工作（有明确起点）
+## 9. 剩余工作与已完成项（v0.2 更新）
 
-### 9.1 结构高度适配 ⭐ 优先级最高
+### 9.1 结构高度适配 ✅ 已完成
 
 **诊断**（已用 javap 确认）：
 
@@ -523,37 +568,62 @@ climate 除数一旦 ≥2×，地形整体塌成无地形（max 变负 = 该列�
 | `mineshaft` | **`new BlockPos(..., 50, ...)` 硬编码在代码里** | 从"地下 114 格"变成"地下 562 格" |
 | `stronghold` | Y 由 `StrongholdPieces$StartPiece` 内部决定 | 需实测 |
 
-**建议做法**：新建 `src/main/resources/data/minecraft/worldgen/structure/*.json` 覆盖，
-把 `{"absolute": Y}` 换成 `{"above_bottom": Y + 64}`：
+**已落地（v0.2）**：`tools/adapt_structures.py` 是可重复运行的生成器
+（不带参数只打印表格，`--apply` 才写文件）。它只改写**没有 `project_start_to_heightmap`**
+的结构，规则与 `regen_worldgen.py` 的 `height_provider()` 一致：
+`{"absolute": Y}` → `{"above_bottom": Y + 64}`。34 个原版结构里只有 2 个命中：
 
 ```
-ancient_city   -27 → above_bottom 37
-trial_chambers -40..-20 → above_bottom 24..44
-trail_ruins    -15 → above_bottom 49
-village_*      0 → above_bottom 64（或保持不变，heightmap 会修正）
-pillager_outpost 0 → above_bottom 64（同上）
+ancient_city    absolute -27     → above_bottom 37
+trial_chambers  uniform -40..-20 → above_bottom 24..44
 ```
 
-`mineshaft` 的 Y=50 在数据里改不了，需要 Mixin 或接受它待在深部。
+跳过：`bastion_remnant`（下界）、`end_city`（末地）、`trail_ruins`/`village_*`/
+`pillager_outpost`（有 `WORLD_SURFACE_WG`，`absolute` 是相对偏移，改了会沉地）、
+`mineshaft`/`stronghold`（无 `start_height`，Y 在代码里）。
 
-**验证**：forceload 一个已知有村庄的区块，用 `tools/decode_column.py <cx> <cz> <lx> <lz>`
-看列里有没有 `oak_planks` 等建筑方块。
+**实测（全新世界，seed 12345）**：古城深板岩砖在 -470..-499、上下均为 stone/deepslate，
+-500..-370 无 water/lava；试炼密室凝灰岩砖 -456..-475、结构最低点 -508、9 个区块内 lava 数为 0；
+村庄 y 164..173、前哨 164..181，均未下沉。
 
-### 9.2 生物群系梯度适配 ⭐
+`mineshaft` 的 Y=50 在数据里仍改不了，需要 Mixin 或接受它待在深部（当前接受）。
 
-`dimension/overworld.json` 内联了 **134 条** multi_noise 生物群系。当前 `depth` 分档：
+### 9.2 生物群系梯度适配 ✅ 已完成（有残留限制）
 
-- 131 条 `depth = 0`
-- 1 条 `[0.1, 1.2]`（lush caves）
-- 1 条 `[0.3, 1.2]`（dripstone caves）
-- 1 条 `[1, 2]`（deep_dark）
+`dimension/overworld.json` 内联 134 条 multi_noise：131 条 `depth = 0`，另外三条已重标定。
 
-`depth` 参数的语义是"相对地表的深度比例"，容器从 384 拉到 2048 后这些带会错位：
-deep_dark 会跑到容器底部附近（y ≈ -300）而不是"地表下 1 个容器高"。
-另外极高海拔（y > 400）目前仍是原版生物群系（雪原/山地），观感可能不匹配。
+**测量**：`python3 tools/density_column.py --settings build/expanded.json --depth-scan`
+（16×16，512 格间距，origin -6144,-6144）给出 `d(Y)` 的 p50：
 
-**起点**：先量一遍实际地形高度分布（4.1），再把 `depth` 带按"占容器比例"重标定；
-极端高度可考虑新增/覆盖 `minecraft:jagged_peaks` 一类的高山生物群系。
+```
+Y      -512   -400   -300   -221   -100     0    165    400   1000
+p50  +0.359 +0.195 +0.048 -0.068 -0.245 -0.391 -0.633 -0.977 -1.856
+```
+
+单列对照（地表 -320 处 depth ≈ -0.06）确认：`depth` 以地表为 0，向下为正。
+地下可用厚度中位数 284 格（-228 → -512），原版 127 格，容器拉伸 2048/384 = 5.333，
+因此缩放系数 `(284/127) / 5.333 ≈ 0.42`：
+
+| 群系 | 原值 | 新值 |
+|---|---|---|
+| `lush_caves` | `[0.1, 1.2]` | `[0.04, 0.5]` |
+| `dripstone_caves` | `[0.3, 1.2]` | `[0.13, 0.5]` |
+| `deep_dark` | `[1, 2]` | `[0.42, 0.84]` |
+
+**不要**用「绝对 Y 比例」直接反推（那样会得到 `[-0.33, -0.07]`），实测会让 lush 跑到
+y=0/165/400 的地表与空中——洞穴带必须严格为正。
+
+**离线验证**（`--biome-scan`，32×32=1024 列；深暗/滴水/繁茂 命中数）：
+-512 → 10/35/49，-450 → 7/19/37，-350 → 4/10/26，-250 → 0/8/15，0 → 0/2/6，165 → 0/1/2。
+
+**游戏内验证**：`deep_dark` 在 -500..-475 命中、-450 起失败；`dripstone_caves` 在
+-500..-450 命中、-400 起失败；`lush_caves` 出现在 -155（该列地表 164，确为地下）；
+`plains`/`desert` 仍位于 y=165 地表。
+
+**残留限制**：`overworld_amplified/depth` 的 spline 被 clamp 在 `[-1.5, 0.822]`，
+横向噪声（±0.4）与整段地下梯度（0~0.43）同量级，所以洞穴落位由气候噪声主导，
+`deep_dark` 顶端实测在 -460 左右而不是 -221。要真正把它抬到 -221 必须改 depth 函数
+本身（属 9.4 一类改动，需要重新拟合）。
 
 ### 9.3 顶部 fade 与 base_3d_noise 尾部
 
@@ -573,27 +643,27 @@ deep_dark 会跑到容器底部附近（y ≈ -300）而不是"地表下 1 个�
 `size_horizontal` 加大（减小区块插值 cell）、裁掉过深的地下段（当前保留了 512 格地下）、
 或提供配置项按需降高度。
 
-### 9.6 工程质量
+### 9.6 工程质量 ✅ 已补齐
 
-- **没有 LICENSE 文件**（`fabric.mod.json` 里写的是 MIT，但仓库里没有实际 LICENSE 文件）。
-  `build.gradle` 的 `jar { from("LICENSE") }` 会静默跳过——不会报错，只是许可证没打进去。
-  补之前需要先决定用什么许可证。
-- 没有单元测试 / CI。地形验证全靠 `tools/` 下的脚本，脚本本身也依赖机器上的 JDK 路径
-  （`terrain_probe.py` 要读 `build/probe-cp.txt`，而它由 Gradle 任务生成）。
-- 工具脚本没有 `--help` 之外的自检。改动工具时建议先用小窗口（`--grid 8 --spacing 16`）
-  冒烟一遍，确认 CSV 有内容、分位数合理，再上大网格。
+- **LICENSE**：根目录已有 MIT（`Copyright (c) 2026 Ispark`），`jar { from("LICENSE") }`
+  会把它打进 jar（`jar tf ... | grep -i license` 可验证）。
+- **CI**：`.github/workflows/build.yml`，Temurin 21 + `sh gradlew build --no-daemon`，
+  只验证编译与 jar，不跑 9 分钟探针。
+- 仍**没有单元测试**；地形验证依赖 `tools/` 脚本，脚本按 `JAVA_HOME`/`PATH` 找 JDK。
+- 改动工具时先用小窗口（`--grid 8 --spacing 16`）冒烟，再上大网格。
 
 ---
 
-## 10. 推荐的接力路线
+## 10. 接力路线（v0.2 状态）
 
-1. **先跑通构建与离线探针**（第 1、7.1 节），确认能复现 4.1 的基线数字。这一步不通，后面全是盲改。
-2. **补 LICENSE**，把 `build/` 下的对账脚本挪进 `tools/`。
-3. **做 9.1 结构适配**：纯数据覆盖，风险低、见效快，是当前最明显的体验缺陷。
-4. **做 9.2 生物群系适配**：需要先有可信的高度分布数据。
-5. 最后再考虑 9.3/9.4 的地形精修——那是锦上添花，且改坏了很难回滚。
+1. ✅ **跑通构建与离线探针**：`printProbeClasspath` → `expand_density.py` → `terrain_probe.py`，
+   4.1 基线可复现（min -471 / p50 -228 / p90 111 / p99 646 / max 1470）。
+2. ✅ **补 LICENSE**（MIT）。
+3. ✅ **结构适配**（9.1）：`adapt_structures.py` + 两个覆盖文件，已在游戏内验证。
+4. ✅ **生物群系适配**（9.2）：三组 depth 带按地下厚度比例重标定，残留限制见该节。
+5. ⬜ **地形精修**（9.3/9.4）：默认不做，需要单独批准并重新拟合，改坏难回滚。
 
-每次改完地形数据，务必重跑 7.1 并对照 4.1；改完结构/群系则走 7.2。
+每次改地形数据务必重跑 7.1 对照 4.1；改结构与群系走 7.2。
 
 ---
 
