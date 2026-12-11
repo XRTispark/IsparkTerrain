@@ -5,12 +5,46 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 > 本项目**只发布 mod（jar）**，不提供独立数据包。所有世界生成数据随 jar 分发。
 
 > **要接着开发？** 先读 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。它记录了完整的
-> 参数快照、已验证的 API 契约、8 个走过的坑、以及未完成工作（结构适配 / 生物群系梯度）
-> 的具体起点。本 README 面向使用者。
+> 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
+> 本 README 面向使用者。
+
+## v0.2 更新（2026-12）
+
+**改动**
+
+| 项 | 内容 |
+|---|---|
+| surface_rule | 10 处 `anchor.absolute` 按海平面比例重锚：`newY = round(165 + (oldY - 63) × 5.3333)`；沼泽水面回到 165，恶地分层落在 224 / 346 / 1194 |
+| 结构 | `ancient_city` → `above_bottom 37`、`trial_chambers` → `above_bottom 24..44`；新增 `tools/adapt_structures.py`（可重复生成覆盖文件） |
+| 生物群系 | `lush_caves [0.04, 0.5]`、`dripstone_caves [0.13, 0.5]`、`deep_dark [0.42, 0.84]`，按地下厚度比例（×0.42）重标定 |
+| 数据 | 去掉 `dimension/overworld.json` 的 UTF-8 BOM |
+| 工具 | 探针改为按 `JAVA_HOME`/`PATH` 找 JDK（跨平台）；`density_column.py` 新增 `--depth-scan` 与 `--biome-scan` |
+| 工程 | 新增 MIT [LICENSE](LICENSE) 与 [.github/workflows/build.yml](.github/workflows/build.yml)（Temurin 21 构建） |
+
+**产物变更**
+
+- `build/libs/issparkterrain-0.1.0.jar` 新增 `data/minecraft/worldgen/structure/{ancient_city,trial_chambers}.json`
+  与 `LICENSE_issparkterrain`；19 → 20 个世界生成 JSON。
+- 容器、海平面、密度函数与全量基线**未变**（结构/群系改动不参与 `final_density` 采样）。
+
+**验证成果**
+
+- 全量基线复现：`min -471 / p50 -228 / p90 111 / p99 646 / max 1470`，ceiling 96.8%。
+- 全新世界游戏内：古城深板岩砖在 -470..-499、无水火；试炼密室 -456..-475、9 区块内 lava 数为 0；
+  村庄 y 164..173、前哨 164..181 未下沉；`deep_dark` 只在 -500..-475、`dripstone_caves` 在 -500..-450，
+  地表群系（plains/desert）仍在 y=165。
+- 残留限制：depth 函数的横向噪声与地下梯度同量级，`deep_dark` 顶端实测约 -460（详见 DEVELOPMENT 9.2）。
 
 ## 构建
 
-需要 JDK 21。若未安装，可直接用 Minecraft 自带的运行时：
+需要 JDK 21。Linux/CI：
+
+```bash
+export JAVA_HOME=/path/to/jdk-21
+sh gradlew build          # 产物：build/libs/issparkterrain-0.1.0.jar
+```
+
+Windows 可直接用 Minecraft 自带的运行时：
 
 ```powershell
 $env:JAVA_HOME = "$env:APPDATA\.minecraft\runtime\java-runtime-delta"
@@ -124,7 +158,8 @@ Minecraft 硬约束：`min_y + height ≤ 2032`，`height ∈ [16, 4064]`。
 | `tools/read_world.py` | 读 Anvil 区块高度图（OCEAN_FLOOR） |
 | `tools/column_surface.py` | 直接解 `block_states` 取岩石面（绕过冰/雪/结构污染） |
 | `tools/cmp_csv.py` | 按 (x,z) join 两个 surface CSV 并统计差异 |
-| `tools/density_column.py` | 逐 Y 打印单列的 final/initial 密度，用于对账 |
+| `tools/density_column.py` | 逐 Y 打印单列密度；`--depth-scan` 采样 depth 路由，`--biome-scan` 统计各高度实际群系 |
+| `tools/adapt_structures.py` | 把无 heightmap 投影的地下结构重锚到容器（预览 / `--apply`） |
 | `tools/rcon.py` / `tools/rcon_long.py` | RCON 客户端（后者为长耗时命令准备，1800s 超时） |
 | `tools/render_map.py` | 把 surface CSV 渲染成俯视 PNG（需要 Pillow） |
 | `tools/fetch_mcjars.py` | 并行分块下载 Minecraft jar |
@@ -169,13 +204,18 @@ exact 29.0%、±2 格内 46.2%、**±8 格内 95.5%**，diff p50 -3。
 1. **性能**：2048 格容器 + forceload 256 区块，服务端会持续报
    `Can't keep up! ... Running 89735ms or 1794 ticks behind`；单次 `save-all flush`
    需 1–2 分钟。正常游玩（小视距）影响小得多，但生成新区块明显比原版慢。
-2. **结构**：村庄、试炼密室等结构未做高度适配，会覆盖地形表面
-   （实测 far-north 有 10 列被试炼密室抬高 400+ 格）。
-3. **生物群系**：仍用原版分布，极高海拔可能出现不匹配。
+2. **结构**：已适配 `ancient_city` / `trial_chambers`（见 v0.2）；`mineshaft` 与 `stronghold`
+   的 Y 由代码决定，数据层改不了，仍可能偏深。
+3. **生物群系**：三组洞穴/深暗 depth 带已重标定，但受 depth 函数噪声限制，
+   `deep_dark` 顶端实测约 -460 而非 -221；极高海拔（y > 400）仍是原版气候群系。
 4. **顶部 fade**：`final_density` 在 Y=1451 起淡出，极少数薄尾部列（实测 2/9216）
    会被削平；`base_3d_noise` 的尾部是主因，`depth` 的 clamp 压不住它。
 5. **`overworld_amplified/{factor,offset}`** 仍是原版巨型嵌套 spline（35KB / 61KB），
    未做尺度重调，它们控制大陆尺度分布。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。
 
 ## 测试建议
 
