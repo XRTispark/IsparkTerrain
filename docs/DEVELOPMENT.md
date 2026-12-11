@@ -52,7 +52,7 @@ sh gradlew printProbeClasspath --no-daemon
 ### 1.2 构建
 
 ```powershell
-.\gradlew.bat build --no-daemon      # 产物 build\libs\issparkterrain-0.1.0.jar（约 28 KB）
+.\gradlew.bat build --no-daemon      # 产物 build\libs\issparkterrain-0.2.0.jar（约 30 KB）
 .\gradlew.bat runClient              # 客户端（首次会下资源，见 1.3）
 .\gradlew.bat runServer --no-daemon  # 服务端（需 run/eula.txt = eula=true）
 ```
@@ -112,7 +112,7 @@ minecraft_version=1.21.4
 loader_version=0.19.5
 loom_version=1.17.21        # 不要写 1.17-SNAPSHOT
 fabric_api_version=0.119.4+1.21.4
-mod_version=0.1.0
+mod_version=0.2.0
 maven_group=com.isspark
 archives_base_name=issparkterrain
 ```

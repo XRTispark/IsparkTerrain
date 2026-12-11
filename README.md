@@ -23,7 +23,7 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 
 **产物变更**
 
-- `build/libs/issparkterrain-0.1.0.jar` 新增 `data/minecraft/worldgen/structure/{ancient_city,trial_chambers}.json`
+- `build/libs/issparkterrain-0.2.0.jar` 新增 `data/minecraft/worldgen/structure/{ancient_city,trial_chambers}.json`
   与 `LICENSE_issparkterrain`；19 → 20 个世界生成 JSON。
 - 容器、海平面、密度函数与全量基线**未变**（结构/群系改动不参与 `final_density` 采样）。
 
@@ -41,7 +41,7 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 
 ```bash
 export JAVA_HOME=/path/to/jdk-21
-sh gradlew build          # 产物：build/libs/issparkterrain-0.1.0.jar
+sh gradlew build          # 产物：build/libs/issparkterrain-0.2.0.jar
 ```
 
 Windows 可直接用 Minecraft 自带的运行时：
@@ -52,7 +52,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 ```
 
 ```powershell
-.\gradlew.bat build          # 产物：build\libs\issparkterrain-0.1.0.jar
+.\gradlew.bat build          # 产物：build\libs\issparkterrain-0.2.0.jar
 .\gradlew.bat runClient      # 本地测试
 .\gradlew.bat runServer      # 服务端测试（需 run/eula.txt）
 ```
