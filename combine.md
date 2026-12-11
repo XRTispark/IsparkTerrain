@@ -21,6 +21,8 @@
 git branch backup/local-wip-20261211 c522db2
 ```
 
+> 该快照分支**只存在于作者那台机器**，从未推送；远端也没有 `c522db2`。见 §7。
+
 ---
 
 ## 2. 七个冲突文件与判定
@@ -104,6 +106,11 @@ depth      → minecraft:overworld_amplified/depth
 | `tools/density_column.py` | 同上；保留远端 `--depth-scan`/`--biome-scan` 的 `args[1]` 分发，`cp_file` 走 `_javaenv.PROJECT`，`--dimension`/`--settings` 过 `_javaenv.path()` |
 | `tools/render_map.py` | docstring 合并双语提示；Pillow 缺失的 `SystemExit` 文案取远端详尽版 |
 
+> **复核发现一处合并回退（已修）**：融合后的 `_javaenv._candidates()` 把可执行名硬编码成
+> `java.exe` / `javac.exe`，在 Linux 上必然走到 `no JDK found`。这是"用本地解析层整体替掉远端
+> 跨平台实现"带来的副作用——§5 的验证跑在 Windows 上，所以没暴露。现改为按 `os.name` 拼可执行名
+> （Windows 仍 `java.exe`），并补回远端原有的 `PATH` 兜底作为第 5 顺位。
+
 ---
 
 ## 5. 验证
@@ -145,9 +152,45 @@ slope p50 0.211 / p90 1.555 / p99 3.289 / max 8.133
 
 分位数一个不差 → 合并没有引入任何地形回归。
 
+### 5.4 独立复核（Linux 容器，2026-12-11 二次执行）
+
+上面 §5.1–5.3 跑在 Windows 机器上。发布后又在纯 Linux 容器里从零重跑了一遍，结论一致，
+顺带暴露了 §4 那条 `_javaenv` 的 Windows-only 回退。
+
+```
+构建         sh gradlew build --no-daemon  →  BUILD SUCCESSFUL in 13m 14s
+             build/libs/issparkterrain-0.2.0.jar  32098 B（§5.1 记的是 32 KB，一致）
+jar 内容      worldgen/**/*.json = 21、worldgen/structure/ 两个覆盖文件、LICENSE_issparkterrain、
+             data/minecraft/dimension/overworld.json 首字节 `{`（无 BOM）
+探针         9216 列，PROBE_TIME_MS 572761
+```
+
+六项统计与 §5.3 逐位相同：
+
+```
+min -471 / p50 -228 / p90 111 / p99 646 / max 1470    ceiling 96.8%
+headroom 65 blocks, columns in top 32: 0 (0.00%)
+slope p50 0.211 / p90 1.555 / p99 3.289 / max 8.133    steeper than 45°: 3103/18240 = 17.0%
+```
+
+`analyze_surface.py` 的横向量也一致：`land% 7.6 / steep% 17.4 / lambda 768`。
+
+三个环境坑（容器里没有的东西，下次别再踩）：
+
+1. **Java 直连下载会卡死在 0 字节**。`gradlew` 下发行版超时四次，但同一 URL 用 `curl` 是 35 MB/s。
+   解法：`curl` 把 `gradle-9.5.1-bin.zip` 预置进 `~/.gradle/wrapper/dists/gradle-9.5.1-bin/<hash>/`，
+   再给 JVM 挂代理 `JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=18080`（见 DEVELOPMENT §1.1b）。
+2. **JDK 25 也能构建**。容器里 mise 只有 11/17/25，没有 21；`sourceCompatibility = 21` 走 `--release` 目标，
+   产物与 JDK 21 一致。所以 §1.1b "必须切 21" 只在 CI 严格对齐时必要。
+3. **探针要仓库内 `.gradle-home`**。工具里 `MC_JAR` 硬编码 `<project>/.gradle-home/caches/fabric-loom/1.21.4/minecraft-common.jar`，
+   而容器构建把缓存放在 `~/.gradle`。对齐方式：`ln -s /root/.gradle .gradle-home`（`.gradle-home/` 已在
+   `.gitignore`，但符号链接本身会以未跟踪形式出现在 `git status`）或构建时设 `GRADLE_USER_HOME=/workspace/.gradle-home`。
+
 ---
 
 ## 6. 提交与推送
+
+### 6.1 融合本来长这样（在作者那台机器上）
 
 ```
 2c26b65 docs: correct jar worldgen JSON count (21 total, 18 wired + 3 experimental)
@@ -158,25 +201,42 @@ c522db2 chore: snapshot local work-in-progress before fusing origin/main
 9e16761 chore: release v0.2.0
 ```
 
-相对远端 v0.2，本次净增 **26 文件 / +2472 −63**（`git diff --stat 9e16761 3779d99`），
-主要是 12 个新工具（`_javaenv.py` + 11 个拟合/扫描脚本）、3 个实验密度函数，
-以及 §9.7 的留档文字。
+### 6.2 实际发布出去的历史（被压平了）
 
-推送后 `git rev-list --left-right --count origin/main...HEAD` = `0 0`，工作区干净。
+推送后 `origin/main` 只留下**一个根提交**，融合树以完整快照的形式提交：
 
----
+```
+ddd9b08 docs: add combine.md recording the v0.2.0 x local WIP merge decisions and verification
+        （无父提交；作者 XRTispark，2026-12-11 22:39 +0800）
+```
+
+所以 `c522db2` / `3779d99` / `2c26b65` 以及 `backup/local-wip-20261211` 分支在远端和后续克隆里**都不存在**。
+旧内容仍可通过这两条引用取到（远端都在）：
+
+| 引用 | 指向 | 用途 |
+|---|---|---|
+| `refs/tags/v0.2.0` | tag 对象 `ce9478a` → `9e16761` | 融合前的远端 v0.2.0 |
+| `refs/heads/trae/agent-vXpjJZ` | `9e16761` | 同上（tag 丢失时的备份路径） |
+
+净差异（`git diff v0.2.0 ddd9b08`）**27 文件 / +2679 −63**；不含 `combine.md` 自身 204 行时是
+**26 文件 / +2475 −63**，与融合时记的 `26 / +2472` 相差的 3 行来自后来的文档更正提交。
+
+内容是 12 个新工具（`_javaenv.py` + 11 个拟合/扫描脚本）、3 个实验密度函数、§9.7 的留档文字，
+以及本文件。
 
 ## 7. 回滚
 
-三种粒度，都在本地可用，不依赖网络：
+历史压平后，`git revert -m 1 3779d99` 在本仓库**跑不通**（对象不存在）。能用的粒度是引用而不是提交：
 
-| 想回到 | 命令 |
-|---|---|
-| 融合前的本地 WIP | `git checkout backup/local-wip-20261211` |
-| 融合前的远端 v0.2.0 | `git checkout v0.2.0` |
-| 撤销融合提交本身 | `git revert -m 1 3779d99`（保留远端侧，回到本地 WIP 的世界数据） |
+| 想回到 | 命令 | 说明 |
+|---|---|---|
+| 融合前的远端 v0.2.0 | `git fetch origin tag v0.2.0` 然后 `git checkout v0.2.0` | tag 在远端仍在 |
+| 同上（tag 不可用） | `git fetch origin trae/agent-vXpjJZ && git checkout 9e16761` | 同一棵树 |
+| 撤销融合（保留世界数据回退、不动历史） | `git checkout v0.2.0 -- <path>` 逐目录取回 | 融合提交无第二父，不能 `revert -m` |
+| 回到融合前的本地 WIP | 只能在作者那台机器上 `git checkout backup/local-wip-20261211` | 未推送，远端没有 |
 
-`-m 1` 指向 `c522db2`：即"保留第一父提交的内容"。
+`main` 的历史已经不可"退"，只能"取文件"。若确实要恢复一条可分叉的历史，需在作者机器上重新推送
+`3779d99` 及其祖先，并强推 `main`。
 
 ---
 

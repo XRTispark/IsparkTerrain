@@ -10,6 +10,7 @@ Resolution order for the JDK:
     2. ``<project>/toolchain/java-runtime-delta``   (copied in-repo JDK 21)
     3. ``%APPDATA%\\.minecraft\\runtime\\java-runtime-delta``
     4. ``JAVA_HOME``
+    5. ``java`` on ``PATH``
 """
 
 from __future__ import annotations
@@ -18,11 +19,13 @@ import os
 import pathlib
 import shutil
 import sys
-import tempfile
 
 PROJECT = pathlib.Path(__file__).resolve().parent.parent
 TOOLCHAIN = PROJECT / "toolchain" / "java-runtime-delta"
 SCRATCH = PROJECT / ".tmp"
+
+# launchers are ".exe" on Windows and bare names elsewhere
+EXE = ".exe" if os.name == "nt" else ""
 
 _APPDATA_JAVA = pathlib.Path(
     os.path.expandvars(r"%APPDATA%\.minecraft\runtime\java-runtime-delta\bin\java.exe")
@@ -34,36 +37,39 @@ def _candidates() -> list[pathlib.Path]:
     env = os.environ.get("ISSPARK_JAVA")
     if env:
         out.append(pathlib.Path(os.path.expandvars(env)))
-    out.append(TOOLCHAIN / "bin" / "java.exe")
+    out.append(TOOLCHAIN / "bin" / f"java{EXE}")
     out.append(_APPDATA_JAVA)
     home = os.environ.get("JAVA_HOME")
     if home:
-        out.append(pathlib.Path(home) / "bin" / "java.exe")
+        out.append(pathlib.Path(home) / "bin" / f"java{EXE}")
+    found = shutil.which(f"java{EXE}")
+    if found:
+        out.append(pathlib.Path(found))
     return out
 
 
 def java() -> str:
-    """Absolute path to a usable java.exe; exits with a hint when none exists."""
+    """Absolute path to a usable java launcher; exits with a hint when none exists."""
     for cand in _candidates():
         if cand.is_file():
             return str(cand)
     sys.exit(
         "no JDK found; expected one of:\n  "
         + "\n  ".join(str(c) for c in _candidates())
-        + "\nrun gradlew.bat once to populate toolchain/, or set ISSPARK_JAVA"
+        + "\nrun gradlew once to populate toolchain/, or set ISSPARK_JAVA"
     )
 
 
 def javac() -> str:
-    """javac.exe next to :func:`java`, or the one in JAVA_HOME."""
+    """javac next to :func:`java`, else the one in JAVA_HOME or on PATH."""
     j = pathlib.Path(java())
-    exe = j.with_name("javac.exe")
+    exe = j.with_name(f"javac{EXE}")
     if exe.is_file():
         return str(exe)
     home = os.environ.get("JAVA_HOME")
-    if home and (pathlib.Path(home) / "bin" / "javac.exe").is_file():
-        return str(pathlib.Path(home) / "bin" / "javac.exe")
-    found = shutil.which("javac")
+    if home and (pathlib.Path(home) / "bin" / f"javac{EXE}").is_file():
+        return str(pathlib.Path(home) / "bin" / f"javac{EXE}")
+    found = shutil.which(f"javac{EXE}")
     if found:
         return found
     sys.exit(f"javac not found next to {j}")
