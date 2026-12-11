@@ -24,7 +24,8 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 **产物变更**
 
 - `build/libs/issparkterrain-0.2.0.jar` 新增 `data/minecraft/worldgen/structure/{ancient_city,trial_chambers}.json`
-  与 `LICENSE_issparkterrain`；20 个世界生成 JSON（另含 3 个**未接入**的实验密度函数，见下）。
+  与 `LICENSE_issparkterrain`；jar 内共 21 个世界生成 JSON，其中 **18 个接入**、
+  3 个是**未接入**的实验密度函数（见下）。
 - 容器、海平面、密度函数与全量基线**未变**（结构/群系改动不参与 `final_density` 采样）。
 
 **本分支相对 v0.2 的增量**
