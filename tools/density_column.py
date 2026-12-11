@@ -8,11 +8,27 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 
-JAVA = os.path.expandvars(r"%APPDATA%\.minecraft\runtime\java-runtime-delta\bin\java.exe")
+
+def _find_jdk_tool(name: str) -> str:
+    """Locate a JDK tool via JAVA_HOME first, then PATH."""
+    home = os.environ.get("JAVA_HOME")
+    if home:
+        candidate = pathlib.Path(home) / "bin" / (name + (".exe" if os.name == "nt" else ""))
+        if candidate.is_file():
+            return str(candidate)
+    found = shutil.which(name)
+    if found:
+        return found
+    raise SystemExit(f"cannot find {name}; set JAVA_HOME to a JDK 17+ installation")
+
+
+JAVA = _find_jdk_tool("java")
+JAVAC = _find_jdk_tool("javac")
 
 SRC = r"""
 import com.mojang.serialization.*;
@@ -102,7 +118,7 @@ def main() -> int:
     work = pathlib.Path(tempfile.mkdtemp(prefix="dcol_"))
     src = work / "DensityColumn.java"
     src.write_text(SRC)
-    javac = pathlib.Path(JAVA).with_name("javac.exe")
+    javac = JAVAC
     r = subprocess.run([str(javac), "-cp", classpath, "-d", str(work), str(src)],
                        capture_output=True, text=True, errors="replace")
     if r.returncode != 0:

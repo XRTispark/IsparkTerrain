@@ -27,9 +27,20 @@ import subprocess
 import sys
 import tempfile
 
-JAVA = os.path.expandvars(
-    r"%APPDATA%\.minecraft\runtime\java-runtime-delta\bin\java.exe"
-)
+def _find_jdk_tool(name: str) -> str:
+    """Locate a JDK tool via JAVA_HOME first, then PATH."""
+    home = os.environ.get("JAVA_HOME")
+    if home:
+        candidate = pathlib.Path(home) / "bin" / (name + (".exe" if os.name == "nt" else ""))
+        if candidate.is_file():
+            return str(candidate)
+    found = shutil.which(name)
+    if found:
+        return found
+    raise SystemExit(f"cannot find {name}; set JAVA_HOME to a JDK 17+ installation")
+
+
+JAVA = _find_jdk_tool("java")
 
 SRC = r"""
 import com.mojang.serialization.*;
@@ -137,7 +148,7 @@ def main() -> int:
     root = pathlib.Path(__file__).resolve().parent.parent
     cp_file = root / "build" / "probe-cp.txt"
     if not cp_file.exists():
-        print(f"missing {cp_file}; run: gradlew.bat printProbeClasspath", file=sys.stderr)
+        print(f"missing {cp_file}; run: ./gradlew printProbeClasspath", file=sys.stderr)
         return 2
     cp = cp_file.read_text(encoding="utf-8").strip()
 
