@@ -1,9 +1,9 @@
 """Render an `x,z,surface` CSV (from tools/terrain_probe.py --csv-out) to PNG.
 
-Needs Pillow, which the plain system Python may not have. Use any interpreter
-that ships Pillow (the DSH bundled runtime on this machine does):
+Needs Pillow. The plain system Python may not have it; use any interpreter that
+ships Pillow (the DSH bundled runtime on this machine does), or install it:
 
-    python tools\\render_map.py build\\verify.csv build\\map.png
+    python -m pip install pillow
 
 Usage:
     python tools/render_map.py <in.csv> <out.png> [sea] [min_y] [top_y]
@@ -20,8 +20,10 @@ try:
 except ImportError:  # pragma: no cover - guidance for the usual misstep
     raise SystemExit(
         "Pillow is not available in this interpreter.\n"
-        "Run this script with an interpreter that has Pillow installed, e.g.\n"
-        "  python -m pip install pillow"
+        "Install it with:\n"
+        "  python -m pip install pillow\n"
+        "then rerun:\n"
+        "  python tools/render_map.py <in.csv> <out.png>"
     )
 
 SEA_DEFAULT = 165

@@ -29,6 +29,9 @@ import tempfile
 
 import _javaenv
 
+# JDK resolution lives in tools/_javaenv.py (ISSPARK_JAVA -> in-repo toolchain ->
+# %APPDATA% runtime -> JAVA_HOME -> PATH), so this probe runs unchanged on
+# Windows and on the Linux CI image.
 JAVA = _javaenv.java()
 
 SRC = r"""
@@ -137,7 +140,7 @@ def main() -> int:
     root = pathlib.Path(__file__).resolve().parent.parent
     cp_file = root / "build" / "probe-cp.txt"
     if not cp_file.exists():
-        print(f"missing {cp_file}; run: gradlew.bat printProbeClasspath", file=sys.stderr)
+        print(f"missing {cp_file}; run: ./gradlew printProbeClasspath", file=sys.stderr)
         return 2
     cp = cp_file.read_text(encoding="utf-8").strip()
 
