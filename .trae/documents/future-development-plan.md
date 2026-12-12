@@ -1,0 +1,228 @@
+# 未来开发计划（v0.2.0 之后）
+
+> 依据：`docs/DEVELOPMENT.md` §9/§10、`combine.md` §8、以及本轮对世界生成数据的实测探查。
+> 组织方式：按缺陷优先级 P0 → P4，每个阶段独立可发布、有可复现验收。
+> 当前基线：seed 12345、9216 列 `min -471 / p50 -228 / p90 111 / p99 646 / max 1470`，
+> 容器 `-512..1535`、海平面 165、地表中位数 **-228**（下文多处要用这个数）。
+
+---
+
+## 0. 实测到的五个缺口（按玩法影响排序）
+
+| # | 缺口 | 证据（本轮实测） | 影响 |
+|---|---|---|---|
+| 1 | **地物/矿石仍用原版绝对高度** | `ore_diamond` 的 `height_range` 是 `trapezoid above_bottom -80..80`，在 `min_y=-512` 下等于 **y -592..-432**，大半落到世界底以下 | 钻石带只剩底部 80 格；其它矿种可能整段落空 |
+| 2 | **地牢/熔岩湖锚在 y=0 以上** | `monster_room`、`lake_lava_underground` 都是 `height_range uniform absolute 0 .. below_top 0`（y 0..1535） | 这两个地物只能在山体里出现，/locate 之外几乎遇不到 |
+| 3 | **河流跨越巨大高差** | `river` / `frozen_river` 的 `weirdness [-0.02,0.02]`、`continentalness [-0.2,1]`、`depth 0`；地形高度由 offset 分位数映射驱动，weirdness≈0 的等值线会横穿 -400..+1400 | 出现"悬崖上的河""干河谷"，水面只在 y<165 处才有 |
+| 4 | `depth` 仍是绝对 Y 线性映射 | depth p50：-512→+0.359、-228→≈0、165→-0.633；洞穴带只能压在深部，`deep_dark` 顶端实测 -460 而非 -221 | 深暗/洞穴分层不自然（9.2 残留限制、9.7 未接入的实验） |
+| 5 | 2048 容器生成慢 | 9 分钟/9216 列探针；服务端 `save-all flush` 1–2 分钟、`Can't keep up 1794 ticks`（DEVELOPMENT §7.2） | 开新图/远行体验差；只影响体验不影响正确性 |
+
+另有两个已知但**不在本计划内**的项：`mineshaft` 的 Y=50 在代码里（§9.1，需要 Mixin，列为 P4 可选项）；
+`fade foot 1451` / `overworld_amplified/{factor,offset}` 未重调（§9.3/9.4，属于观感提升，不做）。
+
+---
+
+## P0 地物与矿石高度适配（最高优先）
+
+**目标**：矿石、地牢、熔岩湖、泉、晶洞、化石等 `placed_feature` 的生成高度回到"地表以下的可玩范围"，
+并让矿石的垂直分带仍然可辨认。
+
+**现状**：`src/main/resources/data/minecraft/worldgen/` 下只有 `density_function/`、`noise_settings/`、
+`structure/` 三类覆盖，**没有任何 `placed_feature/` 覆盖**，所以 1.21.4 原版放置规则原样生效。
+
+### P0.1 新增 `tools/adapt_features.py`（照 `adapt_structures.py` 的骨架）
+
+- 读 `<gradle-user-home>/caches/fabric-loom/1.21.4/minecraft-common.jar` 的
+  `data/minecraft/worldgen/placed_feature/*.json`（约 200 个），只处理**主世界**地物：
+  跳过引用了 `minecraft:nether`/`end` 生物群系标签的（用 `biomes` 字段判定，复用
+  `adapt_structures.py` 里 `resolve_biomes`/`dimension_of` 的实现，直接 import 过来）。
+- 遍历 `placement[]`，只重写带 `height_range` 的项；对 `absolute` / `above_bottom` 两类锚点做换算，
+  `below_top` 保持原值（它相对容器顶，语义没坏）。
+- 换算规则（**决定 D1**）：
+
+  ```
+  k          = 284 / 127 = 2.236      # 新地下厚度 / 原版地下厚度（63 → -64）
+  SURFACE    = -228                   # 实测地表 p50，见 §4.1
+  y_new      = round(SURFACE + (y_van - 63) * k)
+  y_new      = clamp(y_new, -512, 1535)
+  anchor     = {"above_bottom": y_new + 512}
+  ```
+
+  例：`ore_diamond` 的 -144..16 → **-512..-333**（原版 -144..16 夹到 -64..16，即底部 128 格；
+  新带是底部 179 格，比例接近）；`monster_room` 的 0 → **-369**，上界仍是 `below_top 0`，
+  因为地牢必须落在实心方块里，落在空中的尝试会自然失败。
+- 输出到 `src/main/resources/data/minecraft/worldgen/placed_feature/<name>.json`，
+  `indent=2`、UTF-8 无 BOM，只写真正被改动的文件。
+- CLI 与 `adapt_structures.py` 对齐：无参数 = 表格预览（name / 原 height_range / 新 height_range / 动作），
+  `--apply` 才落盘；再加 `--only <前缀,前缀>` 便于分批试。
+
+### P0.2 分类策略（**决定 D2**）
+
+| 类别 | 例子 | 处理 |
+|---|---|---|
+| 矿石 | `ore_*`、`ore_diamond_*`、`ore_gold_*` | 按 D1 换算（这是本阶段的主要目的） |
+| 地下结构性地物 | `monster_room`、`lake_lava_*`、`spring_lava*`、`fossil_*`、`geode`、`amethyst_geode` | 按 D1 换算 |
+| 植被/地表装饰 | `trees_*`、`flower_*`、`patch_*` 等用 `WORLD_SURFACE_WG`/`below_top` 的 | **不动**（本来就跟地表） |
+| 下界/末地 | `*_nether`、`*_end` | **跳过** |
+
+工具必须打印每类的计数与跳过原因，便于人工复核。
+
+### P0.3 验收
+
+1. 离线：`python3 tools/adapt_features.py` 表格里 `ore_diamond` 落在 `-512..-333`，
+   且没有任何地物出现 `above_bottom < -512` 或 `> 1535`。
+2. 构建：`sh gradlew build`，jar 内 `placed_feature/` 数量 = 被改写数量。
+3. 游戏内（新世界，forceload 4×4 区块，`decode_column.py` + `read_world.py` 统计）：
+   - 选中一列 `y=-500..-460` 应能看到 `deepslate_diamond_ore`；
+   - `y=-330..-260` 应能看到 `coal_ore`/`iron_ore`；
+   - 全图不得出现"地表以上的 `monster_room`"（抽查 3 个 `locate structure` 无效，改为统计
+     `spawner` 方块的 Y 分布：应全部 < 当地地表）。
+4. 回归：重跑 9216 列基线，六项数字与 §4.1 完全一致（地物不改密度函数，必须零变化）。
+
+---
+
+## P1 河流：让水面与高差对齐（玩法可见）
+
+**目标**：河流不再出现在陡坡/高海拔；水面只出现在海平面附近的低地，减少"悬崖河"。
+
+**现状**：`river`/`frozen_river` 只约束 `weirdness [-0.02,0.02]` + `continentalness [-0.2,1]`，
+`depth 0`、`offset 0`。地形高度由 `offset` 经分位数 spline 决定，所以"哪条等值线对应多高"是可测的。
+
+### P1.1 先测量，不改数据
+
+- 新增 `tools/river_probe.py`（约 80 行，复用 `terrain_probe.py` 的 CSV 与 `density_column.py`
+  的采样类）：在 96×96 网格上，对每列同时取
+  `surface`（探针）、`offset`、`continentalness`、`erosion`、`weirdness`（Climate.Sampler），
+  输出 `surface ~ offset` 的相关系数与分箱表（每 0.05 一箱：surface 的 p10/p50/p90）。
+- 判据：若 `|r| ≥ 0.7`，说明 offset 能稳定约束高度 → 走 P1.2 数据方案；
+  否则记为该路线的失败证据，只做 P1.3 的窄带缓解。
+
+### P1.2 收窄河流参数（`dimension/overworld.json`，三行改动）
+
+- 把 `river`/`frozen_river` 的 `continentalness [-0.2,1]` 换成由 P1.1 反查得到的
+  **海平面窗口**：取 surface ∈ [140, 195] 对应的 offset 分箱（预期宽度 0.05~0.12），
+  同时把 `weirdness` 保持 `[-0.02,0.02]` 不变（保证仍是"细带"）。
+- 若 offset 与高度相关性不足，退一步：额外加 `erosion` 约束（低侵蚀区坡缓），
+  并在 `docs/DEVELOPMENT.md` 记一条"河流仍可能有落差"的已知限制。
+
+### P1.3 验收
+
+- 离线：`density_column.py --biome-scan --ys` 在 -100/-50/0/100/165/200 各扫 32×32，
+  `river` 命中应集中在 100..200，且 **不得出现在 y>250 或 y<-100**。
+- 游戏内：`locate biome minecraft:river` 取 3 个点，用 `decode_column.py` 确认水面高度
+  在 150..175、且上下游 64 格内高差 ≤ 8 格（用 `column_surface.py` 取岩面后比较）。
+- 回归：9216 列基线不变（只改群系参数，不碰密度函数）。
+
+---
+
+## P2 `depth` 相对地表化（修 9.2/9.7 的根因）
+
+**目标**：把 `depth` 从"绝对 Y 线性"改成"相对局部地表"，使洞穴带与 `deep_dark` 的边界
+回到可预测的深度（`deep_dark` 顶端 ≈ -221，而不是 -460）。
+
+**门槛（**决定 D3**）**：现有 `surface_pred` 对陆地低估 527 格、`|err|<32` 命中率 0%，
+**必须先修好预测器才允许改 `noise_router`**；否则地表会整片落进洞穴带（已在本地 WIP 复现）。
+
+### P2.1 找可用字段
+
+`python3 tools/router_fit.py ...` 对已解析的 `NoiseRouter`（不是注册表裸实例，§9.7 教训）
+逐字段与探针 CSV 的 `surface` 做 Pearson r，取 top-3；把 `continentalness`/`erosion`/`offset`
+的组合与 surface 做二维分箱，确认最强单调轴。
+
+### P2.2 拟合 `surface_pred`
+
+- `tools/fit_surface.py` 输入：探针 CSV（96×96，spacing 128）+ 该网格的字段值；输出：
+  1D（或 2D）spline 节点，直接写成 `issparkterrain/surface_pred.json` 的格式。
+- 通过标准（三条全中才算过）：陆地列（`surface > 165`）`|err| p50 ≤ 16`、`p90 ≤ 48`、
+  `|err| < 32` 命中率 ≥ 70%。
+
+### P2.3 接 `climate_depth`
+
+- `issparkterrain/climate_depth.json` 改为 `clamp(0.45 + (surface_pred − y) × 0.0078125, −1.5, 2.0)`
+  （文件已在库），把 `noise_settings.noise_router.depth` 指向它。
+- 然后按 9.2 的同一方法重测 `d(Y)`：此时 `depth` 应满足"地表≈0、往下线性增"，再据此把
+  `lush_caves`/`dripstone_caves`/`deep_dark` 三组带**重新按深度比例**标定
+  （预期回到接近原版的 `[0.1,1.2]/[0.3,1.2]/[1,2]` 量级，因为 depth 已归一化）。
+
+### P2.4 验收与回滚
+
+- 离线：`--biome-scan` 32×32，`deep_dark` 最低命中高度应从 -460 抬到 **-230±30**；
+  地表 0/165/400 不得出现任何 `*_caves`（这是本阶段最容易出的事故）。
+- 游戏内：`execute if biome` 在 -400/-250/-200/-50 四点验证 `deep_dark` 边界；
+  再 `locate structure ancient_city` 确认仍存在（它依赖 `deep_dark`）。
+- 回滚：`git checkout v0.2.0 -- src/main/resources/data/minecraft/worldgen/noise_settings/overworld.json`
+  + 恢复三个 depth 带（改动集中在 4 个文件，全部可单文件回滚）。
+- **任何一步未过，立即回退 `noise_router` 到原版引用**，把失败数据留在仓库但不接入（沿用 §9.7 的做法）。
+
+---
+
+## P3 性能：先量化，再决定改不改
+
+**目标**：给出可复现的生成耗时基线，并在**不改变地形外观**的前提下拿到收益；拿不到就明确"不改"。
+
+### P3.1 量化
+
+- 新增 `tools/perf_probe.py`：给定 (grid, spacing)，分别记录
+  `expand_density` 时间、`terrain_probe` 总耗时与每列耗时、JVM 峰值内存；
+  输出 CSV，支持 `--repeat 3` 取中位数。
+- 记录基线：当前 9216 列 ≈ 573 s（≈ 62 ms/列），并记录 `size_horizontal=1`（当前值，
+  见 `noise_settings`）下的时间。
+
+### P3.2 只试两个低成本杠杆
+
+1. `noise.size_horizontal` 1 → 2/4（插值 cell 变粗，密度函数调用量按立方下降）；
+2. 若 P0 之后地物数量下降明显（大量空中尝试被省掉），记录其带来的附带收益。
+
+判定：地形外观回归用 9216 列基线 + `analyze_surface.py` 的 `lambda`（spacing 16 才可信，§8.4）
+双重把关；`p50/p90/p99` 漂移 > 6 格或 lambda 漂移 > 15% 即判失败，回退。
+
+### P3.3 不做的事
+
+- 不降 `height`（会推翻所有已验收的世界数据，收益/风险比不合格）；
+- 不改 `final_density` 结构（9.3）。
+
+---
+
+## P4 工程化与发布（与 P0–P3 并行，不阻塞）
+
+1. **`tools/smoke.py`（新增，CI 可跑）**
+   - 全部 `tools/*.py` `py_compile`；
+   - `src/main/resources/**/*.json` 逐个 `json.load(encoding="utf-8")`（顺带卡 BOM）；
+   - 结构覆盖不变量：`structure/*.json` 里不得出现 `absolute: -27/-40..-20`；
+   - `expand_density.py` 能解析全部引用（需要 `build/probe-cp.txt`，缺失则跳过并给出提示）。
+   - CI 增加一步 `python3 tools/smoke.py`（不跑 9 分钟探针）。
+2. **发布自动化**：`.github/workflows/release.yml`，`on: push: tags: ["v*"]` → 构建 + 上传 jar 到 Release
+   （等价于本次手工 `gh release create`）。
+3. **Mixin 评估（可选）**：`mineshaft` 的 `new BlockPos(..., 50, ...)`；如果 P0 之后玩家仍反馈废弃矿井过深，
+   再写一个 `StructureStartMixin` 把 50 换成 `min_y + 114`。先出评估结论，不默认实现。
+4. **文档**：P0/P1/P2 每完成一项，更新 `docs/DEVELOPMENT.md` §9 与 README 的"已知限制"，
+   并把 `combine.md` §8 的开放项勾掉。
+
+---
+
+## 关键决策（执行时不再追问）
+
+| 编号 | 决策 | 理由 |
+|---|---|---|
+| D1 | 地物高度按 `SURFACE=-228` 锚定、`k=2.236` 缩放，`below_top` 不动 | 与 §4.1 实测中位地表一致；`below_top` 语义本就相对容器顶 |
+| D2 | 只改矿石/地下结构性地物，地表装饰一律不动 | 地表装饰已用 `WORLD_SURFACE_WG`，改了反而会沉 |
+| D3 | P2 必须过"预测器三指标"才接入 `noise_router` | 9.7 已证明预测器不合格时是静默的地形灾难 |
+| D4 | P3 只试 `size_horizontal`，其余不动 | 唯一不改世界数据就能试的旋钮 |
+| D5 | 每阶段独立提交、独立验收；P2 失败则整段回退 | 世界数据改坏很难回滚 |
+| D6 | `mineshaft`/`stronghold` 默认不动 | Y 在代码里，Mixin 成本高于收益 |
+
+---
+
+## 执行顺序与验收汇总
+
+| 阶段 | 交付物 | 验收命令（本仓库可直接跑） |
+|---|---|---|
+| P0 | `tools/adapt_features.py` + `placed_feature/*.json` | `python3 tools/adapt_features.py`；`sh gradlew build`；基线复跑 |
+| P1 | `tools/river_probe.py`；`dimension/overworld.json` 两行 | `density_column.py --biome-scan`；`locate biome river` ×3 |
+| P2 | 新 `surface_pred` + `climate_depth` 接入 + 三组 depth 带 | `--depth-scan`/`--biome-scan`；`execute if biome` 四点 |
+| P3 | `tools/perf_probe.py` + 一份结论（改或不改） | 基线 + `analyze_surface.py` 对比 |
+| P4 | `tools/smoke.py`、`release.yml`、文档 | `python3 tools/smoke.py`；打 tag 出 jar |
+
+环境注意（本容器已踩过，见 `combine.md` §5.4）：Java 直连下载会卡 0 字节，需 `curl` 预置发行版 +
+`JAVA_TOOL_OPTIONS` 代理；探针要 `<project>/.gradle-home` 指向真实 Gradle 缓存；
+JDK 25 可构建（`sourceCompatibility=21`）。
