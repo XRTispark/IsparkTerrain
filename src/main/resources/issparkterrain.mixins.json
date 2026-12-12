@@ -3,7 +3,10 @@
   "package": "com.isspark.terrain.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "NoiseBasedChunkGeneratorMixin"
+    "NoiseBasedChunkGeneratorMixin",
+    "StructureYAnchorMixin",
+    "MineshaftYConstantMixin",
+    "StrongholdYConstantMixin"
   ],
   "client": [
   ],
