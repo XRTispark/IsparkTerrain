@@ -11,12 +11,14 @@ aquifer settings) can be compared without trusting memory.
 Usage:
     python tools/perf_probe.py                       # 9216 columns, 1 run
     python tools/perf_probe.py --repeat 3 --grid 24 --spacing 64
+    python tools/perf_probe.py --variant carve --grid 24   # only river+terrain branch
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 import pathlib
 import resource
 import statistics
@@ -85,6 +87,9 @@ def main() -> int:
     ap.add_argument("--skip-expand", action="store_true",
                     help="reuse an already expanded settings file instead of re-running")
     ap.add_argument("--settings", default=None, help="expanded settings; implies --skip-expand")
+    ap.add_argument("--variant", choices=("full", "carve", "noodle"), default="full",
+                    help="probe only one branch of final_density=min(carve, noodle) to split "
+                         "the per-column cost (default: full)")
     ap.add_argument("--csv", default="build/perf.csv")
     args = ap.parse_args()
 
@@ -109,6 +114,18 @@ def main() -> int:
                      "peak_child_rss_mb": round(peak_child_rss_mb(), 1)})
 
     probe_times: list[float] = []
+    if args.variant != "full":
+        data = json.loads(expanded.read_text(encoding="utf-8"))
+        final = data["noise_router"]["final_density"]
+        if final.get("type") != "minecraft:min":
+            raise SystemExit("--variant needs final_density of type minecraft:min")
+        key = "argument1" if args.variant == "carve" else "argument2"
+        data["noise_router"]["final_density"] = final[key]
+        variant_path = scratch / f"variant_{args.variant}.json"
+        variant_path.write_text(json.dumps(data), encoding="utf-8")
+        expanded = variant_path
+        print(f"variant   : {args.variant} (one branch of final_density)")
+        print()
     for i in range(1, args.repeat + 1):
         csv_out = scratch / f"cols_{i}.csv"
         secs = run_probe(expanded, args, csv_out)
