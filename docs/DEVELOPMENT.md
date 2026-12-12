@@ -1263,7 +1263,9 @@ ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 192
     实测：4 段 33×33@32 控制组 Δsurface 带宽 **p50 64/64/32/64**（目标 60–120）、贴合 **100%**；
     17×17@32 另一处 p50 80/p90 118；游戏内 256 区块解码 **735/735 = 100%** river；
     9216 分布不变（p50 −1/p90 425/p99 774/max 1400），deep_dark 仍 p50 −223/展布 3；
-    同一窗口浮空薄壳 2.48%（不刻槽 2.57%，ShellCleaner 照常）；144 区块 forceload 291 s = 2.02 s/区块。
+    同一窗口浮空薄壳 2.48%（不刻槽 2.57%，ShellCleaner 照常）；性能同口径 72 区块 forceload
+    **202.4 s**（v0.4.0 A1 的 215.5 s 为同一区块范围，无回退；`sloped_cheese` 的额外引用在游戏内
+    共享 `cache_once`，离线探针按值展开会慢 ~2.7×，那是工具口径，不是游戏内开销）。
 17. 🟡 **A5 DH/Voxy/真实物理Pro**：`suggests` + `docs/COMPAT.md` 已交付；本机无 GPU，LOD 与物理效果未实机。
 18. ⬜ **9.7 `depth` 相对地表化**：G2 已用 biome pass 绕过；若要连地形密度也相对化，仍需先修正 `surface_pred` 的 527 格偏差。
 

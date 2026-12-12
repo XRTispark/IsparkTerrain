@@ -17,7 +17,7 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 | 河宽（G9） | 根因是刻槽门控用的是**绝对 Y**（`river_height_window` 140..200）：G1 抬升地表后，river 群系的地表中位只有 48、p90 337，绝大多数落在窗口外，4 段抽样里 2 段完全没有被刻到。改为**相对地表**的 `river_surface_window = spline(\|sloped_cheese\|)`（≤0.002 权重 1、≥0.012 归零），`sloped_cheese` 本来就被 `cache_once` 包着，额外引用不重复求值 |
 | 群系贴合 | 掩码 `\|ridges\|` 与 river 群系的 `weirdness+depth` 在 9216 列上有 **97.9%** 一致，差的 7 列（5 plains / 2 ocean）会把贴合拉到 99% 以下。新增 `RiverBiomeMarker`：`fillFromNoise` 之后按同一掩码把被刻列的表层群系改写为 `river`/`frozen_river`（按温度选），surface rules 因此也铺河床材料 |
 | 实测 | 4 段 33×33@32 控制组 Δsurface：刻槽带宽 **p50 64 / 64 / 32 / 64**（目标 60–120），被刻列群系贴合 **100%**；17×17@32 另一处 p50 80 / p90 118。游戏内 256 区块解码：735 个被刻列 **735/735 = 100%** 为 river 群系 |
-| 回归 | 9216 列分布不变（p50 −1 / p90 425 / p99 774 / max 1400）；`deep_dark` 仍为 p50 −223 / 展布 3；同一窗口浮空薄壳 2.48%（不刻槽对照 2.57%，`ShellCleaner` 照常清理）；144 区块 forceload **291 s = 2.02 s/区块** |
+| 回归 | 9216 列分布不变（p50 −1 / p90 425 / p99 774 / max 1400）；`deep_dark` 仍为 p50 −223 / 展布 3；同一窗口浮空薄壳 2.48%（不刻槽对照 2.57%，`ShellCleaner` 照常清理）；性能同口径 72 区块 forceload **202.4 s**（v0.4.0 A1 实测 215.5 s，无回退）；144 区块 forceload 291 s = 2.02 s/区块 |
 | 开关 | `-Dissparkterrain.markRiverBiomes=false` 关群系改写；`river_surface_window` 随数据包生效 |
 
 真实物理 Pro 的适配见 [docs/COMPAT.md](docs/COMPAT.md)：`suggests` 已声明 `physicsmod`，
