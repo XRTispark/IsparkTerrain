@@ -6,24 +6,25 @@
 > 容器 `-512..1535`、海平面 165、地表中位数 **-228**（下文多处要用这个数）。
 >
 > 进度：P0 ✅（提交 `e56698f`，35 个 `placed_feature` 覆盖，基线零变化）；
-> P1 拆成 P1a（测量，零风险）/ P1b（参照 Wilds Regrown 刻槽，需批准）；P2–P4 未开始。
+> P1a ✅（测量，零风险）；P1b ✅（刻槽已接入 `issparkterrain/river_*`，**闸门方案被实测推翻**，
+> 见 P1.6 的"执行结果"）；P2–P4 未开始。
 
----
+***
 
 ## 0. 实测到的五个缺口（按玩法影响排序）
 
-| # | 缺口 | 证据（本轮实测） | 影响 |
-|---|---|---|---|
-| 1 | **地物/矿石仍用原版绝对高度** | `ore_diamond` 的 `height_range` 是 `trapezoid above_bottom -80..80`，在 `min_y=-512` 下等于 **y -592..-432**，大半落到世界底以下 | 钻石带只剩底部 80 格；其它矿种可能整段落空 |
-| 2 | **地牢/熔岩湖锚在 y=0 以上** | `monster_room`、`lake_lava_underground` 都是 `height_range uniform absolute 0 .. below_top 0`（y 0..1535） | 这两个地物只能在山体里出现，/locate 之外几乎遇不到 |
-| 3 | **河流群系全部落在深水里** | 实测 2304 列：`river`/`frozen_river` 占 **6.9%**，其地表 p10 **-445** / p50 **-390** / p90 -26 / max **16**；`\|surface-165\|` p50 = 555；海平面带（140..190）46 列里 river **0** 条 | 不是"悬崖上的河/干河谷"（实测 0 条），而是**深海里的河**：群系标签错位，水本来就有 |
-| 4 | `depth` 仍是绝对 Y 线性映射 | depth p50：-512→+0.359、-228→≈0、165→-0.633；洞穴带只能压在深部，`deep_dark` 顶端实测 -460 而非 -221 | 深暗/洞穴分层不自然（9.2 残留限制、9.7 未接入的实验） |
-| 5 | 2048 容器生成慢 | 9 分钟/9216 列探针；服务端 `save-all flush` 1–2 分钟、`Can't keep up 1794 ticks`（DEVELOPMENT §7.2） | 开新图/远行体验差；只影响体验不影响正确性 |
+| # | 缺口                  | 证据（本轮实测）                                                                                                                                                         | 影响                                             |
+| - | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 1 | **地物/矿石仍用原版绝对高度**   | `ore_diamond` 的 `height_range` 是 `trapezoid above_bottom -80..80`，在 `min_y=-512` 下等于 **y -592..-432**，大半落到世界底以下                                                  | 钻石带只剩底部 80 格；其它矿种可能整段落空                        |
+| 2 | **地牢/熔岩湖锚在 y=0 以上** | `monster_room`、`lake_lava_underground` 都是 `height_range uniform absolute 0 .. below_top 0`（y 0..1535）                                                            | 这两个地物只能在山体里出现，/locate 之外几乎遇不到                  |
+| 3 | **河流群系全部落在深水里**     | 实测 2304 列：`river`/`frozen_river` 占 **6.9%**，其地表 p10 **-445** / p50 **-390** / p90 -26 / max **16**；`\|surface-165\|` p50 = 555；海平面带（140..190）46 列里 river **0** 条 | 不是"悬崖上的河/干河谷"（实测 0 条），而是**深海里的河**：群系标签错位，水本来就有 |
+| 4 | `depth` 仍是绝对 Y 线性映射 | depth p50：-512→+0.359、-228→≈0、165→-0.633；洞穴带只能压在深部，`deep_dark` 顶端实测 -460 而非 -221                                                                                 | 深暗/洞穴分层不自然（9.2 残留限制、9.7 未接入的实验）                |
+| 5 | 2048 容器生成慢          | 9 分钟/9216 列探针；服务端 `save-all flush` 1–2 分钟、`Can't keep up 1794 ticks`（DEVELOPMENT §7.2）                                                                           | 开新图/远行体验差；只影响体验不影响正确性                          |
 
 另有两个已知但**不在本计划内**的项：`mineshaft` 的 Y=50 在代码里（§9.1，需要 Mixin，列为 P4 可选项）；
 `fade foot 1451` / `overworld_amplified/{factor,offset}` 未重调（§9.3/9.4，属于观感提升，不做）。
 
----
+***
 
 ## P0 地物与矿石高度适配（最高优先）
 
@@ -56,17 +57,17 @@
   因为地牢必须落在实心方块里，落在空中的尝试会自然失败。
 - 输出到 `src/main/resources/data/minecraft/worldgen/placed_feature/<name>.json`，
   `indent=2`、UTF-8 无 BOM，只写真正被改动的文件。
-- CLI 与 `adapt_structures.py` 对齐：无参数 = 表格预览（name / 原 height_range / 新 height_range / 动作），
+- CLI 与 `adapt_structures.py` 对齐：无参数 = 表格预览（name / 原 height\_range / 新 height\_range / 动作），
   `--apply` 才落盘；再加 `--only <前缀,前缀>` 便于分批试。
 
 ### P0.2 分类策略（**决定 D2**）
 
-| 类别 | 例子 | 处理 |
-|---|---|---|
-| 矿石 | `ore_*`、`ore_diamond_*`、`ore_gold_*` | 按 D1 换算（这是本阶段的主要目的） |
-| 地下结构性地物 | `monster_room`、`lake_lava_*`、`spring_lava*`、`fossil_*`、`geode`、`amethyst_geode` | 按 D1 换算 |
-| 植被/地表装饰 | `trees_*`、`flower_*`、`patch_*` 等用 `WORLD_SURFACE_WG`/`below_top` 的 | **不动**（本来就跟地表） |
-| 下界/末地 | `*_nether`、`*_end` | **跳过** |
+| 类别      | 例子                                                                              | 处理                  |
+| ------- | ------------------------------------------------------------------------------- | ------------------- |
+| 矿石      | `ore_*`、`ore_diamond_*`、`ore_gold_*`                                            | 按 D1 换算（这是本阶段的主要目的） |
+| 地下结构性地物 | `monster_room`、`lake_lava_*`、`spring_lava*`、`fossil_*`、`geode`、`amethyst_geode` | 按 D1 换算             |
+| 植被/地表装饰 | `trees_*`、`flower_*`、`patch_*` 等用 `WORLD_SURFACE_WG`/`below_top` 的              | **不动**（本来就跟地表）      |
+| 下界/末地   | `*_nether`、`*_end`                                                              | **跳过**              |
 
 工具必须打印每类的计数与跳过原因，便于人工复核。
 
@@ -82,19 +83,19 @@
      `spawner` 方块的 Y 分布：应全部 < 当地地表）。
 4. 回归：重跑 9216 列基线，六项数字与 §4.1 完全一致（地物不改密度函数，必须零变化）。
 
----
+***
 
 ## P1 河流：先测清楚（P1a），再按 Wilds Regrown 的河道刻槽复刻（P1b）
 
 **结论先行（2026-12-12 实测，2304 列 = 48×48、spacing 256、origin -6144、seed 12345）**
 
-| 指标 | 实测值 |
-|---|---|
-| `river` + `frozen_river` 列 | 159 / 2304 = **6.9%** |
-| 这些列的地表 | p10 **-445** / p50 **-390** / p90 -26 / max **16** |
-| `\|surface-165\|` | p50 **555** 格 |
-| 海平面带 140..190 的列 | 46 列（2.0%），其中 river **0** 条 |
-| `r(surface, continentalness / erosion / weirdness / depth)` | **+0.53** / -0.19 / +0.19 / -0.50 |
+| 指标                                                          | 实测值                                                |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| `river` + `frozen_river` 列                                  | 159 / 2304 = **6.9%**                              |
+| 这些列的地表                                                      | p10 **-445** / p50 **-390** / p90 -26 / max **16** |
+| `\|surface-165\|`                                           | p50 **555** 格                                      |
+| 海平面带 140..190 的列                                            | 46 列（2.0%），其中 river **0** 条                        |
+| `r(surface, continentalness / erosion / weirdness / depth)` | **+0.53** / -0.19 / +0.19 / -0.50                  |
 
 三条判断（对应原计划的判据）：
 
@@ -117,8 +118,7 @@
   群系用 `MultiNoiseBiomeSource.CODEC` 解析 `dimension/overworld.json` 的 `biome_source`，
   再 `biomeSource.getNoiseBiome(x>>2, surface>>2, z>>2, sampler)`（与 `climate_probe.py` 同法）。
 - 输入：`terrain_probe.py --csv-out` 的 `x,z,surface` CSV。
-  参数：`--settings build/ex.json --dimension src/main/resources/data/minecraft/dimension/overworld.json
-  --csv <cols.csv> --out build/river_probe.csv [--report]`。
+  参数：`--settings build/ex.json --dimension src/main/resources/data/minecraft/dimension/overworld.json --csv <cols.csv> --out build/river_probe.csv [--report]`。
 - 每列输出（列序与 `climate_probe.py` 对齐）：
   `x,z,surface,continentalness,erosion,depth,weirdness,temperature,humidity,biome`。
 - `--report` 打印：river 列数/占比、surface 的 p10/p50/p90、`|s-165|` 的 p50/p90、
@@ -133,8 +133,7 @@
 
 ### P1.3 验收
 
-1. `python3 tools/river_probe.py --settings build/ex.json --dimension <dim> --csv /tmp/cols.csv
-   --out build/river_probe.csv --report` 的六项关键数字与上表一致（±2% 以内，容许网格差异）。
+1. `python3 tools/river_probe.py --settings build/ex.json --dimension <dim> --csv /tmp/cols.csv --out build/river_probe.csv --report` 的六项关键数字与上表一致（±2% 以内，容许网格差异）。
 2. `git status` 无任何 `src/main/resources/**` 改动；`sh gradlew build` 产出的 jar 与 P0 同尺寸
    （46,296 B）、`placed_feature` 仍 35 个。
 3. 9216 列基线复跑，六项逐位一致（预期不变，仍跑一次留证）。
@@ -144,7 +143,7 @@
 ### P1.4 交给 P2 的接口
 
 - P2 重拟合 `offset`/`depth` 时，验收改为让 `weirdness≈0` 的列落到 160..170：
-  用 `river_probe.py --report` 判定 river 列 surface 的 **p10..p90 ⊆ [140,190]**，且 river 占比 ≥0.5%。
+  用 `river_probe.py --report` 判定 river 列 surface 的 **p10..p90 ⊆ \[140,190]**，且 river 占比 ≥0.5%。
 - 若 P2 走不通，P1a 的结论即最终状态：河流全部在水下，只剩群系标签差异。
 
 ### P1.5 参考实现：SipkeDev/wildsregrown（P1b 的依据）
@@ -157,26 +156,26 @@
 > `java -jar cfr.jar wr.jar --outputdir out --jarfilter "com.sipke.api.rivers.*|com.sipke.builder.task.rivers.*|com.sipke.generator.heightmap.task.RiverNoise|com.sipke.generator.heightmap.task.RenderRiverGraph"`。
 > 结论如下：
 
-| 层 | 类 | 关键实现 |
-|---|---|---|
-| 数据模型 | `api/rivers/{River,RiverBasin,RiverNode,RiverPoint,RiverSpline}` | 河 = `RiverNode(x,y,z,volume,velocity)` 折线；XZ 用 Catmull-Rom，Y 用 quintic 并在 `clamp=range(y,sea,256,0,0.215)` 上缓动（入海口自动变平）；`\|Δy\|>5` 记瀑布 |
-| 建图 | `builder/task/rivers/BuildRivers` | 每 basin 撒粒子沿高度场梯度下坡（`inertia 0.32`、`friction 0.78`），每 `nodeDistance=4` 格记一节点；`y = 地表-3` 且**单调不升**（`latestY=min`）；到 `sea-0.15` 收口；流量按降雨累积（起点 `3.4+growthRate/2+rainfall*growthRate`，`growthRate=3.2`，每步 `×0.99`），汇流时 `volume` 相加、下游 `y` 取 min |
-| 刻图 | `generator/heightmap/task/RenderRiverGraph` | `tangent = 1 - clamp(dist / min(6*volume, 192))` 是河道影响因子；`slopeWidth = 0.82+(1-velocity)*0.17`；`tangent>slopeWidth` 走岸坡（下切 `clamp(velocity*0.5*volume,0.5,16)`，高山另加 `lerp(0,24,youthfulNess(128..512))`），否则地表 lerp 到 `point.y+2`；**水面 = `max(sea, point.y)`** |
-| 河缘噪声 | `generator/heightmap/task/RiverNoise` | ridged(34) 与 voronoi(64,hybrid) 按 `velocity` 三段混合，域扭曲 32/128；只在 `height<128 && volume>12` 时叠加 |
-| 常数 | `api/rivers/RiverConstants` | `maxRiverSlopeRadius 192`、`maxLakeWithRadius 300`、`noiseRivers 0.5`、`volumeMod π` |
+| 层    | 类                                                                | 关键实现                                                                                                                                                                                                                                                          |
+| ---- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 数据模型 | `api/rivers/{River,RiverBasin,RiverNode,RiverPoint,RiverSpline}` | 河 = `RiverNode(x,y,z,volume,velocity)` 折线；XZ 用 Catmull-Rom，Y 用 quintic 并在 `clamp=range(y,sea,256,0,0.215)` 上缓动（入海口自动变平）；`\|Δy\|>5` 记瀑布                                                                                                                        |
+| 建图   | `builder/task/rivers/BuildRivers`                                | 每 basin 撒粒子沿高度场梯度下坡（`inertia 0.32`、`friction 0.78`），每 `nodeDistance=4` 格记一节点；`y = 地表-3` 且**单调不升**（`latestY=min`）；到 `sea-0.15` 收口；流量按降雨累积（起点 `3.4+growthRate/2+rainfall*growthRate`，`growthRate=3.2`，每步 `×0.99`），汇流时 `volume` 相加、下游 `y` 取 min                  |
+| 刻图   | `generator/heightmap/task/RenderRiverGraph`                      | `tangent = 1 - clamp(dist / min(6*volume, 192))` 是河道影响因子；`slopeWidth = 0.82+(1-velocity)*0.17`；`tangent>slopeWidth` 走岸坡（下切 `clamp(velocity*0.5*volume,0.5,16)`，高山另加 `lerp(0,24,youthfulNess(128..512))`），否则地表 lerp 到 `point.y+2`；**水面 = `max(sea, point.y)`** |
+| 河缘噪声 | `generator/heightmap/task/RiverNoise`                            | ridged(34) 与 voronoi(64,hybrid) 按 `velocity` 三段混合，域扭曲 32/128；只在 `height<128 && volume>12` 时叠加                                                                                                                                                                 |
+| 常数   | `api/rivers/RiverConstants`                                      | `maxRiverSlopeRadius 192`、`maxLakeWithRadius 300`、`noiseRivers 0.5`、`volumeMod π`                                                                                                                                                                             |
 
 **能移植 / 不能移植**
 
-| 项 | 结论 |
-|---|---|
-| 河网图（建图 + 每块求最近折线） | ❌ 需要自定义 `ChunkGenerator`；本模组是纯 JSON 数据 + 一个熔岩线 Mixin |
-| `水面 = max(sea, river_y)`（河在 165 以上也有水） | ❌ 原版只靠 aquifer 在水面以下填水，`y>165` 不可能有水；他们能这么做是因为自己写方块 |
-| 把河道刻到海平面 + 岸坡 + 影响掩码 | ✅ `density_function` 可复刻 |
-| `RiverNoise` 配方 | ✅ 可简化为 `noise + abs + spline`（JSON 没有 domain warp） |
+| 项                                      | 结论                                                   |
+| -------------------------------------- | ---------------------------------------------------- |
+| 河网图（建图 + 每块求最近折线）                      | ❌ 需要自定义 `ChunkGenerator`；本模组是纯 JSON 数据 + 一个熔岩线 Mixin |
+| `水面 = max(sea, river_y)`（河在 165 以上也有水） | ❌ 原版只靠 aquifer 在水面以下填水，`y>165` 不可能有水；他们能这么做是因为自己写方块  |
+| 把河道刻到海平面 + 岸坡 + 影响掩码                   | ✅ `density_function` 可复刻                             |
+| `RiverNoise` 配方                        | ✅ 可简化为 `noise + abs + spline`（JSON 没有 domain warp）   |
 
 另注：他们的世界 768 高、`sea≈102`（`coast.elevation=0.4 × 256`），常数不能照抄，只能照搬结构。
 
-### P1.6 JSON 方案（P1b，待批准）
+### P1.6 JSON 方案（P1b，已执行；闸门被实测推翻）
 
 ```
 river_mask  = spline(abs(noise(river, xz_scale=48, y_scale=0)))     # 0=河心 1=远离
@@ -190,19 +189,41 @@ river_carve = add(mul(mask, bed), mul(add(1, mul(-1, mask)), current_density))  
   （或 `overworld_amplified/offset`）做窗函数 `gate`，`mask' = mul(mask, gate)`；窗口由 P1a 实测给出
   （当前估计 `cont 0.85..0.98`，2304 列里 19 列落在 `cont≥0.9`、p50=156）。
 - 水由 `aquifers_enabled` + `sea_level=165` 自动填，不需要写水。
+- **必须用 `min` 而不是 `lerp`**（实现前发现的坑）：`lerp(current, bed, mask)` 在海洋列（地表 -400）会把
+  164 以下全填成石头、把海底抬到 164；正确写法是 `carved = min(current, bed_masked)`，
+  `bed_masked = 2 + mask*(bed - 2)`（mask=0 时是常数 2，等价于不变；mask=1 时就是 bed）。
+- **闸门取自 `depth` 的结构**：`overworld_amplified/depth.json` = `y_clamped_gradient(1.5@-512 → -1.5@1536)`
+  `+ clamp(<offset spline>)`，所以每列常数 = `offset`，且 `ygrad(165) = 0.508`。闸门写成
+  `spline(minecraft:overworld_amplified/offset)`，窗口用"surface∈[165,205] 的列"实测标定；
+  不闸门的话，y=1400 的山会被整段削到 165。
 - 代价：改地形 → 9216 基线要重新验收（D5），判据沿用 P3：`p50/p90/p99` 漂移 ≤6 格、`max` 下降 ≤20 格；
   只有表面在 `165..205` 的列会被刻（当前约 0.5%~2%，即需要 `gate` 足够窄）。
-- 验收：`terrain_probe` CSV 增加"165 平台"统计——`surface∈[163,167]` 的列占比应等于被刻列（预期 0.3%~2%），
+- 验收：`terrain_probe` CSV 增加"165 平台"统计——`surface∈[163,167]` 的列占比应等于被刻列（预期 0.3%\~2%），
   且全部落在 `gate` 窗口内；另在游戏内抽查 3 个村庄是否被刻槽切开（结构会有 terrain adaptation，但要眼见为实）。
 
----
+**执行结果（2026-12-12，与上面的 `offset` 闸门不同）**
+
+上面三条被实测否掉两条，实际接入的是另一套（细节与数据见 DEVELOPMENT 9.9）：
+
+| 原方案 | 实测结论 | 实际做法 |
+|---|---|---|
+| `spline(overworld_amplified/offset)` 闸门 | ❌ `r=0.839` 但残差 ~190 格；反例：offset -0.748→地表 -1、-0.783→地表 -320 | 闸门改为 **y 方向窗函数**（0@120→1@140→1@172→0@210）+ 有界减法 |
+| `min(current, bed_masked)` 硬河床 | ❌ 需要横向闸门才安全；加了 K 上限后 `min` 失效（实测只刻动 2/2304 列） | 不设河床，`carve = base − 0.02·mask·window`（只降不抬，`lerp` 坑结构上不存在） |
+| 新建 `noise/issparkterrain_river.json` | ⚠️ 新噪声 id 在离线探针（`VanillaRegistries`）里解析不了 | 用自带参数的 `old_blended_noise`（xz 0.01 / y 0.001） |
+
+2304 列结果：14 列（0.61%）位移 -1..-67 格，**4 列新淹没**，六项分布统计逐位不变。
+9216 列正式验收：`min/p10/p50/p99/max` 全不变、`p90` 111→110.5（-0.5 格），
+改变 41 列（0.44%）、其中 15 列新淹没——比原判据（0.3%\~2%）略低，原因见下。
+根因级别的结论没变：全世界只有 1% 的列在海平面 ±20 格内，真正的修复属于 9.3/9.4（P2 之后）。
+
+***
 
 ## P2 `depth` 相对地表化（修 9.2/9.7 的根因）
 
 **目标**：把 `depth` 从"绝对 Y 线性"改成"相对局部地表"，使洞穴带与 `deep_dark` 的边界
 回到可预测的深度（`deep_dark` 顶端 ≈ -221，而不是 -460）。
 
-**门槛（**决定 D3**）**：现有 `surface_pred` 对陆地低估 527 格、`|err|<32` 命中率 0%，
+**门槛（决定 D3**）：现有 `surface_pred` 对陆地低估 527 格、`|err|<32` 命中率 0%，
 **必须先修好预测器才允许改 `noise_router`**；否则地表会整片落进洞穴带（已在本地 WIP 复现）。
 
 ### P2.1 找可用字段
@@ -233,10 +254,10 @@ river_carve = add(mul(mask, bed), mul(add(1, mul(-1, mask)), current_density))  
 - 游戏内：`execute if biome` 在 -400/-250/-200/-50 四点验证 `deep_dark` 边界；
   再 `locate structure ancient_city` 确认仍存在（它依赖 `deep_dark`）。
 - 回滚：`git checkout v0.2.0 -- src/main/resources/data/minecraft/worldgen/noise_settings/overworld.json`
-  + 恢复三个 depth 带（改动集中在 4 个文件，全部可单文件回滚）。
+  - 恢复三个 depth 带（改动集中在 4 个文件，全部可单文件回滚）。
 - **任何一步未过，立即回退 `noise_router` 到原版引用**，把失败数据留在仓库但不接入（沿用 §9.7 的做法）。
 
----
+***
 
 ## P3 性能：先量化，再决定改不改
 
@@ -263,7 +284,7 @@ river_carve = add(mul(mask, bed), mul(add(1, mul(-1, mask)), current_density))  
 - 不降 `height`（会推翻所有已验收的世界数据，收益/风险比不合格）；
 - 不改 `final_density` 结构（9.3）。
 
----
+***
 
 ## P4 工程化与发布（与 P0–P3 并行，不阻塞）
 
@@ -280,32 +301,32 @@ river_carve = add(mul(mask, bed), mul(add(1, mul(-1, mask)), current_density))  
 4. **文档**：P0/P1/P2 每完成一项，更新 `docs/DEVELOPMENT.md` §9 与 README 的"已知限制"，
    并把 `combine.md` §8 的开放项勾掉。
 
----
+***
 
 ## 关键决策（执行时不再追问）
 
-| 编号 | 决策 | 理由 |
-|---|---|---|
-| D1 | 地物高度按 `SURFACE=-228` 锚定、`k=2.236` 缩放，`below_top` 不动 | 与 §4.1 实测中位地表一致；`below_top` 语义本就相对容器顶 |
-| D2 | 只改矿石/地下结构性地物，地表装饰一律不动 | 地表装饰已用 `WORLD_SURFACE_WG`，改了反而会沉 |
-| D3 | P2 必须过"预测器三指标"才接入 `noise_router` | 9.7 已证明预测器不合格时是静默的地形灾难 |
-| D4 | P3 只试 `size_horizontal`，其余不动 | 唯一不改世界数据就能试的旋钮 |
-| D5 | 每阶段独立提交、独立验收；P2 失败则整段回退 | 世界数据改坏很难回滚 |
-| D6 | `mineshaft`/`stronghold` 默认不动 | Y 在代码里，Mixin 成本高于收益 |
+| 编号 | 决策                                                     | 理由                                                                                                    |
+| -- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| D1 | 地物高度按 `SURFACE=-228` 锚定、`k=2.236` 缩放，`below_top` 不动    | 与 §4.1 实测中位地表一致；`below_top` 语义本就相对容器顶                                                                 |
+| D2 | 只改矿石/地下结构性地物，地表装饰一律不动                                  | 地表装饰已用 `WORLD_SURFACE_WG`，改了反而会沉                                                                      |
+| D3 | P2 必须过"预测器三指标"才接入 `noise_router`                       | 9.7 已证明预测器不合格时是静默的地形灾难                                                                                |
+| D4 | P3 只试 `size_horizontal`，其余不动                           | 唯一不改世界数据就能试的旋钮                                                                                        |
+| D5 | 每阶段独立提交、独立验收；P2 失败则整段回退                                | 世界数据改坏很难回滚                                                                                            |
+| D6 | `mineshaft`/`stronghold` 默认不动                          | Y 在代码里，Mixin 成本高于收益                                                                                   |
 | D7 | P1a 只交付测量工具与结论，**不改世界数据**；P1b（参照 Wilds Regrown 刻槽）单独批准 | 实测 `r(surface, cont)=0.53 < 0.7`、海平面带 0 条 river，数据层改不出河；P1b 会动 `final_density` → 必须重验 9216 基线，风险等同 P2 |
 
----
+***
 
 ## 执行顺序与验收汇总
 
-| 阶段 | 交付物 | 验收命令（本仓库可直接跑） |
-|---|---|---|
-| P0 ✅ | `tools/adapt_features.py` + 35 个 `placed_feature/*.json` | `python3 tools/adapt_features.py`；`sh gradlew build`；基线复跑 |
-| P1a | `tools/river_probe.py` + 文档（**不改世界数据**） | `river_probe.py --report` 复现六项数字；`git status` 无 `src/main/resources/**`；基线复跑 |
-| P1b | `issparkterrain/river_{mask,bed,carve}.json` + `final_density` 接入 | "165 平台"列占比与 gate 窗口吻合；基线漂移 ≤6 格；村庄抽查 |
-| P2 | 新 `surface_pred` + `climate_depth` 接入 + 三组 depth 带 | `--depth-scan`/`--biome-scan`；`execute if biome` 四点 |
-| P3 | `tools/perf_probe.py` + 一份结论（改或不改） | 基线 + `analyze_surface.py` 对比 |
-| P4 | `tools/smoke.py`、`release.yml`、文档 | `python3 tools/smoke.py`；打 tag 出 jar |
+| 阶段   | 交付物                                                               | 验收命令（本仓库可直接跑）                                                                |
+| ---- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| P0 ✅ | `tools/adapt_features.py` + 35 个 `placed_feature/*.json`          | `python3 tools/adapt_features.py`；`sh gradlew build`；基线复跑                    |
+| P1a  | `tools/river_probe.py` + 文档（**不改世界数据**）                           | `river_probe.py --report` 复现六项数字；`git status` 无 `src/main/resources/**`；基线复跑 |
+| P1b  | `issparkterrain/river_{mask,bed,carve}.json` + `final_density` 接入 | "165 平台"列占比与 gate 窗口吻合；基线漂移 ≤6 格；村庄抽查                                        |
+| P2   | 新 `surface_pred` + `climate_depth` 接入 + 三组 depth 带                | `--depth-scan`/`--biome-scan`；`execute if biome` 四点                          |
+| P3   | `tools/perf_probe.py` + 一份结论（改或不改）                                | 基线 + `analyze_surface.py` 对比                                                 |
+| P4   | `tools/smoke.py`、`release.yml`、文档                                 | `python3 tools/smoke.py`；打 tag 出 jar                                         |
 
 环境注意（本容器已踩过，见 `combine.md` §5.4）：Java 直连下载会卡 0 字节，需 `curl` 预置发行版 +
 `JAVA_TOOL_OPTIONS` 代理；探针要 `<project>/.gradle-home` 指向真实 Gradle 缓存；
