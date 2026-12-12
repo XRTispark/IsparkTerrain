@@ -23,6 +23,8 @@ public class IsparkTerrain implements ModInitializer {
     @Override
     public void onInitialize() {
         LOGGER.info("IsparkTerrain initializing...");
+        LOGGER.info("Floating-shell cleaner: {}", com.isspark.terrain.worldgen.ShellCleaner.enabled()
+                ? "on" : "off");
 
         // Register world presets, dimension types, etc.
         // Data-driven content is loaded automatically from JSON files

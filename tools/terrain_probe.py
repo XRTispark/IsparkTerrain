@@ -20,6 +20,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import pathlib
 import shutil
@@ -45,6 +46,14 @@ import net.minecraft.core.registries.*;
 import net.minecraft.world.level.levelgen.*;
 
 public class TerrainProbe {
+    private static double density(DensityFunction fd, int x, int y, int z) {
+        return fd.compute(new DensityFunction.FunctionContext() {
+            public int blockX() { return x; }
+            public int blockY() { return y; }
+            public int blockZ() { return z; }
+        });
+    }
+
     public static void main(String[] args) throws Exception {
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
@@ -66,6 +75,12 @@ public class TerrainProbe {
         // band leaves a thin lid over air) and reports the lid separately, so the
         // two numbers in one CSV tell shell depth without a second probe run.
         int minSolid = args.length > 9 ? Integer.parseInt(args[9]) : 0;
+        // Gap-aware shell probe (G13/G12 under the redefined metric): record the
+        // thickness of the top solid run, the air gap under it, and the top of the
+        // next run. A floating shell is a thin top run separated from the main body
+        // by a real gap; the legacy --min-solid reading cannot tell the difference
+        // between that and a one-block pocket right under the grass.
+        boolean floating = args.length > 10 && Integer.parseInt(args[10]) != 0;
 
         JsonObject root;
         try (Reader r = Files.newBufferedReader(settingsPath, StandardCharsets.UTF_8)) {
@@ -98,6 +113,7 @@ public class TerrainProbe {
 
         StringBuilder sb = new StringBuilder("x,z,surface");
         if (minSolid > 0) sb.append(",surface_min_solid");
+        if (floating) sb.append(",top_thick,gap,next_top,next_thick");
         sb.append('\n');
         long t0 = System.currentTimeMillis();
         for (int gz = 0; gz < grid; gz++) {
@@ -106,6 +122,37 @@ public class TerrainProbe {
                 int surface = minY - 1;
                 int surfaceMs = minY - 1;
                 int run = 0, runTop = -1;
+                if (floating) {
+                    int y = minY + height - 1;
+                    while (y >= minY && density(fd, x, y, z) <= threshold) y--;
+                    surface = y;
+                    int topThick = 0, gap = 0, nextTop = -1, nextThick = 0;
+                    if (y >= minY) {
+                        while (y >= minY && topThick < 64) {
+                            if (density(fd, x, y, z) <= threshold) break;
+                            topThick++;
+                            y--;
+                        }
+                        while (y >= minY && gap < 16) {
+                            if (density(fd, x, y, z) > threshold) break;
+                            gap++;
+                            y--;
+                        }
+                        if (y >= minY && density(fd, x, y, z) > threshold) {
+                            nextTop = y;
+                            while (y >= minY && nextThick < 8) {
+                                if (density(fd, x, y, z) <= threshold) break;
+                                nextThick++;
+                                y--;
+                            }
+                        }
+                    }
+                    sb.append(x).append(',').append(z).append(',').append(surface)
+                      .append(',').append(topThick).append(',').append(gap)
+                      .append(',').append(nextTop).append(',').append(nextThick);
+                    sb.append('\n');
+                    continue;
+                }
                 for (int y = minY + height - 1; y >= minY; y--) {
                     final int bx = x, by = y, bz = z;
                     double d = fd.compute(new DensityFunction.FunctionContext() {
@@ -167,6 +214,10 @@ def main() -> int:
                     help="thickness a solid run must reach to count as ground; 0 = legacy "
                          "topmost-solid reading, 8 skips floating crusts and adds a "
                          "surface_min_solid column (shell depth, G12/G13)")
+    ap.add_argument("--floating", action="store_true",
+                    help="record top-run thickness / air gap / next run, so a real "
+                         "floating shell (gap >= 8) can be told apart from a 1-block "
+                         "pocket right under the grass; prints gap-aware G13/G12")
     args = ap.parse_args()
 
     root = pathlib.Path(__file__).resolve().parent.parent
@@ -187,6 +238,7 @@ def main() -> int:
         str(args.min_y), str(args.height), str(out_csv),
         str(args.grid), str(args.spacing),
         str(args.origin_x), str(args.origin_z), str(args.threshold), str(args.min_solid),
+        "1" if args.floating else "0",
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
@@ -203,12 +255,16 @@ def main() -> int:
 
     rows = []
     shells: list[int] = []          # surface - surface_min_solid, per column
+    float_rows: list[tuple[int, int, int, int, int, int]] = []  # x,z,surface,thick,gap,next_thick
     for line in out_csv.read_text(encoding="utf-8").splitlines()[1:]:
         if not line.strip():
             continue
         parts = line.split(",")
         x, z, s = parts[:3]
         rows.append((int(x), int(z), int(s)))
+        if args.floating:
+            tt, g, nt, nth = (int(v) for v in parts[-4:])
+            float_rows.append((int(x), int(z), int(s), tt, g, nth))
         if args.min_solid > 0:
             top = int(s)
             ground = int(parts[3])
@@ -241,6 +297,30 @@ def main() -> int:
                 shells.sort()
                 print(f"  lid thickness : p50 {percentile(shells, 0.50):.0f}  "
                       f"p90 {percentile(shells, 0.90):.0f}  max {max(shells)}")
+
+        if args.floating:
+            sea = json.loads(pathlib.Path(args.settings).read_text(encoding="utf-8")) \
+                .get("sea_level", 63)
+            # The clean pass only touches shells whose whole run sits above water.
+            above = [r for r in float_rows if r[2] > args.min_y - 1 and r[2] - r[3] + 1 > sea]
+
+            def rate(pred, pool):
+                c = sum(1 for r in pool if pred(r))
+                return c, c / max(1, len(pool)) * 100
+
+            is_g13 = lambda r: r[3] < 64 and r[4] >= 8 and r[5] > 0
+            is_g13_thin8 = lambda r: r[3] < 8 and r[4] >= 8 and r[5] > 0
+            is_g12 = lambda r: r[3] < 8 and r[3] + r[4] >= 8 and r[5] > 0
+            print()
+            print(f"gap-aware shells (sea level {sea}; 'above' = whole top run above water, "
+                  f"{len(above)} columns):")
+            for name, pred in (("G13 top<64 gap>=8   ", is_g13),
+                               ("G13 top<8  gap>=8   ", is_g13_thin8),
+                               ("G12 depth-to-next>=8", is_g12)):
+                ca, pa = rate(pred, above)
+                call, pall = rate(pred, float_rows)
+                print(f"  {name}: above {ca:5}/{len(above)} = {pa:5.2f}%   "
+                      f"all {call:5}/{len(float_rows)} = {pall:5.2f}%")
 
         # Headroom / plateau check. The final_density router fades its output to
         # zero near the ceiling, so any peak that gets too close is chopped by

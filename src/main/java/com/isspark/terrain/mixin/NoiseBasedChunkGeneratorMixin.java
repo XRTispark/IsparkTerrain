@@ -1,13 +1,20 @@
 package com.isspark.terrain.mixin;
 
+import com.isspark.terrain.worldgen.ShellCleaner;
+import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.blending.Blender;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Vanilla hardcodes the lava sea level at y = -54 in
@@ -37,5 +44,31 @@ public abstract class NoiseBasedChunkGeneratorMixin {
 
         // Same shape as vanilla: below the lava line -> lava, otherwise the default fluid.
         cir.setReturnValue((x, y, z) -> y < Math.min(lavaLevel, seaLevel) ? lava : fluid);
+    }
+
+    /**
+     * Drops floating thin shells before surface rules and carvers run (see
+     * {@link ShellCleaner}). {@code fillFromNoise} is the point where aquifers
+     * have already placed water, so the water line is known and a submerged
+     * shelf can be told apart from a lid hanging in the air.
+     */
+    @Inject(method = "fillFromNoise", at = @At("RETURN"), cancellable = true)
+    private void isspark$cleanFloatingShells(Blender blender, RandomState randomState,
+                                             StructureManager structureManager, ChunkAccess chunk,
+                                             CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir) {
+        CompletableFuture<ChunkAccess> future = cir.getReturnValue();
+        if (future == null) {
+            return;
+        }
+        NoiseGeneratorSettings settings =
+                ((NoiseBasedChunkGenerator) (Object) this).generatorSettings().value();
+        // Only this mod's tall container produces the floating-crust artifact; leave
+        // vanilla-height dimensions (nether/end/other mods) untouched.
+        if (settings.noiseSettings().height() < 1024) {
+            return;
+        }
+        boolean clean = ShellCleaner.enabled();
+        cir.setReturnValue(future.thenApply(c ->
+                clean ? ShellCleaner.clean(c, settings.seaLevel()) : c));
     }
 }
