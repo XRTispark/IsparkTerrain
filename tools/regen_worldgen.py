@@ -39,10 +39,7 @@ MIN_Y_OLD = -64
 HEIGHT_OLD = 384
 SEA_LEVEL_OLD = 63
 
-MC_JAR = (
-    _javaenv.PROJECT
-    / ".gradle-home/caches/fabric-loom/1.21.4/minecraft-common.jar"
-)
+MC_JAR = _javaenv.minecraft_jar()
 
 DATA_ROOT = "data/minecraft/worldgen"
 

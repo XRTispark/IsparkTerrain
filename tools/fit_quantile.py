@@ -27,9 +27,9 @@ Quantiles are preserved by a monotone map, so no sweeping is needed: the knot
 values *are* the answer.
 
 Usage:
-    python tools/fit_quantile.py                       # report only
+    python tools/fit_quantile.py                       # report only (reference target)
     python tools/fit_quantile.py --gain 1.0 --gain 1.25
-    python tools/fit_quantile.py --gain 1.25 --apply Q125
+    python tools/fit_quantile.py --target g1 --apply G1
 """
 
 from __future__ import annotations
@@ -53,18 +53,39 @@ OFFSET = "minecraft:overworld_amplified/offset"
 # Target profile: (population quantile, height as a fraction of the container).
 # Anchored on the measured reference (p50 .140, p90 .315, p99 .595, max .774)
 # and filled in on the low side so the bulk of the world sits below sea level.
-TARGET = [
-    (0.000, 0.000),
-    (0.020, 0.005),
-    (0.100, 0.035),
-    (0.250, 0.070),
-    (0.500, 0.140),
-    (0.750, 0.220),
-    (0.900, 0.315),
-    (0.990, 0.595),
-    (0.995, 0.690),
-    (1.000, 0.774),
-]
+#
+# `g1` is a deliberate departure from the reference (decision 2026-12-12):
+# raising the median to ~28% (y=+61, near sea level 165) puts the bulk of the
+# surface into the 0..300 band so rivers/coasts/waterfalls are not confined to
+# the 0.7% of columns the reference profile leaves near sea level. The tall
+# tail stays: p99 still reaches 62% and summits keep the same headroom.
+PROFILES = {
+    "wilds": [
+        (0.000, 0.000),
+        (0.020, 0.005),
+        (0.100, 0.035),
+        (0.250, 0.070),
+        (0.500, 0.140),
+        (0.750, 0.220),
+        (0.900, 0.315),
+        (0.990, 0.595),
+        (0.995, 0.690),
+        (1.000, 0.774),
+    ],
+    "g1": [
+        (0.000, 0.000),
+        (0.020, 0.010),
+        (0.100, 0.055),
+        (0.250, 0.145),
+        (0.500, 0.280),
+        (0.750, 0.380),
+        (0.900, 0.470),
+        (0.990, 0.620),
+        (0.995, 0.690),
+        (1.000, 0.770),
+    ],
+}
+TARGET = PROFILES["wilds"]
 
 # Keep the tallest knot this far below the top of the container so peaks are
 # never truncated by the final_density fade.
@@ -109,7 +130,8 @@ def build_spline(knots: list[tuple[float, float]], cap_y: float | None = None) -
             "max": height_to_offset(cap_y)}
 
 
-def initial_knots(baseline: list[int], gain: float) -> list[tuple[float, float]]:
+def initial_knots(baseline: list[int], gain: float,
+                  target: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """Map baseline height quantiles onto the target quantiles.
 
     Height is linear in the offset field (y = min_y + (1.5 + offset)*H/3), so
@@ -117,7 +139,7 @@ def initial_knots(baseline: list[int], gain: float) -> list[tuple[float, float]]
     """
     top = CONTAINER_MIN_Y + CONTAINER_HEIGHT - 1 - TOP_MARGIN
     knots: list[tuple[float, float]] = []
-    for q, frac in TARGET:
+    for q, frac in target:
         loc = height_to_offset(quantile(baseline, q))
         target_y = min(CONTAINER_MIN_Y + gain * frac * CONTAINER_HEIGHT, top)
         val = height_to_offset(target_y)
@@ -129,7 +151,8 @@ def initial_knots(baseline: list[int], gain: float) -> list[tuple[float, float]]
 
 
 def correct_knots(knots: list[tuple[float, float]], baseline: list[int],
-                  measured: list[int], gain: float) -> list[tuple[float, float]]:
+                  measured: list[int], gain: float,
+                  target: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """One linear correction pass in offset space.
 
     The measured run tells us what height each knot quantile actually produced.
@@ -138,7 +161,7 @@ def correct_knots(knots: list[tuple[float, float]], baseline: list[int],
     """
     top = CONTAINER_MIN_Y + CONTAINER_HEIGHT - 1 - TOP_MARGIN
     out: list[tuple[float, float]] = []
-    for (loc, val), (q, frac) in zip(knots, TARGET):
+    for (loc, val), (q, frac) in zip(knots, target):
         got = height_to_offset(quantile(measured, q))
         target_y = min(CONTAINER_MIN_Y + gain * frac * CONTAINER_HEIGHT, top)
         want = height_to_offset(target_y)
@@ -221,6 +244,8 @@ def main() -> int:
     ap.add_argument("--origin-z", type=int, default=-1024)
     ap.add_argument("--gain", type=float, action="append", default=None,
                     help="vertical gain on the target fractions (repeatable)")
+    ap.add_argument("--target", choices=sorted(PROFILES), default="wilds",
+                    help="target profile: 'wilds' = the reference, 'g1' = raised median")
     ap.add_argument("--passes", type=int, default=2,
                     help="calibration passes (1 is enough if the baseline window matches)")
     ap.add_argument("--timeout", type=int, default=900)
@@ -231,6 +256,7 @@ def main() -> int:
                            "noise_settings/overworld.json").read_text(encoding="utf-8-sig"))
     sea = settings["sea_level"]
     vanilla = load_vanilla()
+    target = PROFILES[args.target]
     gains = args.gain or [1.0]
     out_dir = PROJECT / "build/quantile"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -279,11 +305,11 @@ def main() -> int:
     splines: dict[str, dict] = {}
     for gain in gains:
         tag = f"G{gain:g}".replace(".", "")
-        knots = initial_knots(baseline, gain)
+        knots = initial_knots(baseline, gain, target)
         csv_path = out_dir / f"{tag}.csv"
         best = None
         top = CONTAINER_MIN_Y + CONTAINER_HEIGHT - 1 - TOP_MARGIN
-        cap_y = min(CONTAINER_MIN_Y + gain * TARGET[-1][1] * CONTAINER_HEIGHT, top)
+        cap_y = min(CONTAINER_MIN_Y + gain * target[-1][1] * CONTAINER_HEIGHT, top)
         for step in range(args.passes):
             spline = build_spline(knots, cap_y=cap_y)
             path = build(vanilla, spline, f"{tag}_p{step}")
@@ -295,7 +321,7 @@ def main() -> int:
             m = measure(csv_path, sea)
             best = (spline, m)
             if step + 1 < args.passes:
-                knots = correct_knots(knots, baseline, measured, gain)
+                knots = correct_knots(knots, baseline, measured, gain, target)
         if best is None:
             continue
         spline, m = best

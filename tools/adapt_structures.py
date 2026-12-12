@@ -28,6 +28,13 @@ import pathlib
 import zipfile
 
 MC_JAR = pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.4/minecraft-common.jar"
+try:
+    import _javaenv
+    resolved = _javaenv.minecraft_jar(required=False)
+    if resolved is not None:
+        MC_JAR = resolved
+except ImportError:
+    pass
 STRUCT_PREFIX = "data/minecraft/worldgen/structure/"
 BIOME_TAG_PREFIX = "data/minecraft/tags/worldgen/biome/"
 VANILLA_BOTTOM = -64

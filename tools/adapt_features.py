@@ -44,6 +44,13 @@ import zipfile
 from adapt_structures import dimension_of, _short
 
 MC_JAR = pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.4/minecraft-common.jar"
+try:
+    import _javaenv
+    resolved = _javaenv.minecraft_jar(required=False)
+    if resolved is not None:
+        MC_JAR = resolved
+except ImportError:
+    pass
 FEATURE_PREFIX = "data/minecraft/worldgen/placed_feature/"
 BIOME_PREFIX = "data/minecraft/worldgen/biome/"
 
@@ -161,14 +168,27 @@ def height_ranges(data: dict):
 
 
 def main() -> int:
+    global SURFACE, K
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="write the override files")
-    ap.add_argument(
-        "--only",
+    ap.add_argument("--only",
         default="",
         help="comma separated name prefixes to process (default: all)",
     )
+    ap.add_argument("--surface", type=int, default=SURFACE,
+                    help="container surface median the vanilla bands anchor to "
+                         f"(default {SURFACE}); pass the freshly measured p50 after a "
+                         "height-profile change")
+    ap.add_argument("--k", type=float, default=None,
+                    help="vertical scale; default (surface - min_y) / 127 so vanilla's "
+                         "bottom (-64) maps onto this container's bottom")
     args = ap.parse_args()
+
+    SURFACE = args.surface
+    K = args.k if args.k is not None else (SURFACE - MIN_Y) / (VANILLA_SURFACE - VANILLA_BOTTOM)
+    print(f"anchor: SURFACE={SURFACE}  k={K:.4f}  "
+          f"(vanilla bottom {VANILLA_BOTTOM} -> {convert_y(VANILLA_BOTTOM)}, "
+          f"sea {VANILLA_SURFACE} -> {convert_y(VANILLA_SURFACE)})")
     only = tuple(p.strip() for p in args.only.split(",") if p.strip())
 
     project = pathlib.Path(__file__).resolve().parent.parent

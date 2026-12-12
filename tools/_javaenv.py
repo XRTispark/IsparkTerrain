@@ -81,6 +81,32 @@ def scratch_dir() -> pathlib.Path:
     return SCRATCH
 
 
+def minecraft_jar(required: bool = True) -> pathlib.Path | None:
+    """Locate the merged vanilla jar that holds worldgen JSON.
+
+    Resolution order: ``ISSPARK_MC_JAR`` -> the in-repo Gradle home ->
+    ``~/.gradle`` (the default on Linux/CI) -> any Loom cache copy. The vanilla
+    JSON lives only in the jar, so every tool that rewrites worldgen data needs
+    this one path.
+    """
+    env = os.environ.get("ISSPARK_MC_JAR")
+    cands = [pathlib.Path(os.path.expandvars(env))] if env else []
+    cands.append(PROJECT / ".gradle-home/caches/fabric-loom/1.21.4/minecraft-common.jar")
+    cands.append(pathlib.Path.home() / ".gradle/caches/fabric-loom/1.21.4/minecraft-common.jar")
+    cands.extend(sorted((PROJECT / ".gradle/loom-cache/minecraftMaven").glob(
+        "net/minecraft/minecraft-common-*/*/minecraft-common-*.jar")))
+    for cand in cands:
+        if cand.is_file():
+            return cand
+    if not required:
+        return None
+    sys.exit(
+        "no minecraft-common.jar found; expected one of:\n  "
+        + "\n  ".join(str(c) for c in cands)
+        + "\nrun gradlew once, or set ISSPARK_MC_JAR"
+    )
+
+
 def temp_dir() -> pathlib.Path:
     """Scratch dir suitable for ``tempfile.TemporaryDirectory(dir=...)``."""
     return scratch_dir()
