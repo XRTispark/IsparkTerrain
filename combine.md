@@ -242,21 +242,22 @@ ddd9b08 docs: add combine.md recording the v0.2.0 x local WIP merge decisions an
 
 ## 8. 融合后仍然开放的事
 
-> **已关闭一项（2026-12-12）**：地物/矿石高度适配（[DEVELOPMENT §9.8](docs/DEVELOPMENT.md)），
-> 新增 `tools/adapt_features.py` 与 35 个 `placed_feature` 覆盖；离线验收通过，游戏内抽样待跑。
+> **2026-12-12 收口**：地物/矿石适配（§9.8）、河流刻槽与 P1.7 复验（§9.9/§9.9.4）、
+> 工具链修复（`router_fit` 0 行、探针 classpath、`smoke.py`、`perf_probe.py`）均已完成，
+> 证据在 [OPEN-GAPS](docs/OPEN-GAPS.md)。下面只留三件**还没做**的。
 
-1. **`depth` 相对地表化**（[DEVELOPMENT §9.7](docs/DEVELOPMENT.md)，当前标 ⬜）。
+1. **`depth` 相对地表化**（[DEVELOPMENT §9.7](docs/DEVELOPMENT.md)）。
    实验文件 `issparkterrain/{biome_continents,surface_pred,climate_depth}.json` 在库但未接入。
-   重启这条线的门槛写在 §9.7：先 `router_fit.py` 找真正预测地表的字段 →
-   `fit_surface.py` 拟合 `surface(continents)` → `depth_probe.py` 核对 `rel = y − surface`。
-   三步都过才允许动 `noise_router`。
-   这条弯路的核心教训：**直接从注册表读密度函数拿到的是常量**（vanilla 的 `RandomState.create`
-   会用 visitor 重新绑定成 cache + 真实噪声实例），必须从已解析的 `NoiseRouter` 取样。
+   `router_fit.py` 的 0 行 bug 已修（根因是采样表只有 `x,z` 两列，Java 侧按 `<3` 跳过了全部行），
+   现在能出数：`r(surface, depth) = 0.84` 是所有单场里最高的，但 P2 已判定**单场不够**
+   （残差 p90 ≈290 格 vs 门槛 48），所以 `depth` 继续绝对锚定，这条线要重启得先找到多场组合。
 
 2. **`mineshaft` 的 Y** 硬编码在代码里（`new BlockPos(..., 50, ...)`），数据层改不了，
    当前接受它待在深部。要修需 Mixin。
 
-3. **性能**：2048 容器下生成新区块明显慢于原版，见 [DEVELOPMENT §9.5](docs/DEVELOPMENT.md)。
+3. **性能**：基线已量化——`expand` 0.12 s、探针 637.6 s / 9216 列（**69.2 ms/列**、峰值 480 MB），
+   见 [DEVELOPMENT §9.5](docs/DEVELOPMENT.md)。`size_horizontal` 试过并回退（§9.9.3），
+   剩下的只有"按分支分段计时"，不改地形外观。
 
 ---
 

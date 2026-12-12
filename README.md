@@ -180,6 +180,9 @@ Minecraft 硬约束：`min_y + height ≤ 2032`，`height ∈ [16, 4064]`。
 | `tools/render_map.py` | 把 surface CSV 渲染成俯视 PNG（需要 Pillow） |
 | `tools/fetch_mcjars.py` | 并行分块下载 Minecraft jar |
 | `tools/fetch_assets.py` | 并行下载游戏资源 |
+| `tools/smoke.py` | 秒级自检：`py_compile` 全部工具、68 个 JSON 查 BOM/解析、结构 Y 不变量、classpath 无缺失、`expand_density` 全解析（CI 已接入） |
+| `tools/perf_probe.py` | 计时基线：`expand` + 探针分段耗时、`ms/列`、子进程峰值 RSS，输出 CSV（`--repeat` 取中位数） |
+| `tools/river_segment.py` | 河段分析：绝对口径（簇/宽度/水深/岸坡）+ `--control` 对照口径（Δsurface 邻列跳变 = 湿崖壁）+ `--auto-sites` 自动选址 |
 
 ### 验证地形高度
 
@@ -217,15 +220,20 @@ exact 29.0%、±2 格内 46.2%、**±8 格内 95.5%**，diff p50 -3。
 
 ## 已知限制
 
-1. **性能**：2048 格容器 + forceload 256 区块，服务端会持续报
-   `Can't keep up! ... Running 89735ms or 1794 ticks behind`；单次 `save-all flush`
-   需 1–2 分钟。正常游玩（小视距）影响小得多，但生成新区块明显比原版慢。
+1. **性能**：离线实测 **69.2 ms/列**（9216 列 / 637.6 s，峰值 480 MB）；游戏内 2048 格容器 +
+   forceload 256 区块时服务端会报 `Can't keep up! ... Running 89735ms or 1794 ticks behind`，
+   单次 `save-all flush` 需 1–2 分钟。正常游玩（小视距）影响小得多，但生成新区块明显比原版慢。
 2. **结构**：已适配 `ancient_city` / `trial_chambers`（见 v0.2）；`mineshaft` 与 `stronghold`
    的 Y 由代码决定，数据层改不了，仍可能偏深。
 3. **生物群系**：三组洞穴/深暗 depth 带已重标定，但受 depth 函数噪声限制，
    `deep_dark` 顶端实测约 -460 而非 -221；极高海拔（y > 400）仍是原版气候群系。
 4. **顶部 fade**：`final_density` 在 Y=1451 起淡出，极少数薄尾部列（实测 2/9216）
    会被削平；`base_3d_noise` 的尾部是主因，`depth` 的 clamp 压不住它。
+5. **河流**：刻槽是"减密度横带"，不是真水路。0.020 掩码下河宽 p50 64–160 格（仍偏宽），
+   且 7% 的列本来就有"薄盖+空腔"（刻槽不再净增，见 DEVELOPMENT §9.9.4）；
+   165 以上没有连续水柱，瀑布表现为"台阶 + 底部水潭"。
+6. **薄壳判据**：`terrain_probe` 默认报最上面正密度格，多层列（54.5%）会被薄皮放大；
+   要按"厚实心段"读数请加 `--min-solid 8`（多出 `surface_min_solid` 列）。
 5. **`overworld_amplified/{factor,offset}`** 仍是原版巨型嵌套 spline（35KB / 61KB），
    未做尺度重调，它们控制大陆尺度分布。
 6. **地物/矿石**：35 个 `placed_feature` 的高度已按地表 p50（-228）重锚，离线验收通过
