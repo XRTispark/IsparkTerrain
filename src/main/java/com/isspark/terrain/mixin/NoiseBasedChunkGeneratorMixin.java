@@ -1,17 +1,21 @@
 package com.isspark.terrain.mixin;
 
+import com.isspark.terrain.debug.GenProfile;
 import com.isspark.terrain.worldgen.ShellCleaner;
-import net.minecraft.world.level.StructureManager;
+import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Aquifer;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.concurrent.CompletableFuture;
@@ -53,9 +57,9 @@ public abstract class NoiseBasedChunkGeneratorMixin {
      * shelf can be told apart from a lid hanging in the air.
      */
     @Inject(method = "fillFromNoise", at = @At("RETURN"), cancellable = true)
-    private void isspark$cleanFloatingShells(Blender blender, RandomState randomState,
-                                             StructureManager structureManager, ChunkAccess chunk,
-                                             CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir) {
+    private void isspark$afterNoise(Blender blender, RandomState randomState,
+                                    StructureManager structureManager, ChunkAccess chunk,
+                                    CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir) {
         CompletableFuture<ChunkAccess> future = cir.getReturnValue();
         if (future == null) {
             return;
@@ -68,7 +72,56 @@ public abstract class NoiseBasedChunkGeneratorMixin {
             return;
         }
         boolean clean = ShellCleaner.enabled();
-        cir.setReturnValue(future.thenApply(c ->
-                clean ? ShellCleaner.clean(c, settings.seaLevel()) : c));
+        long started = System.nanoTime();
+        cir.setReturnValue(future.thenApply(c -> {
+            if (GenProfile.TIMING) {
+                GenProfile.addNoise(System.nanoTime() - started);
+            }
+            ChunkAccess out = clean ? ShellCleaner.clean(c, settings.seaLevel()) : c;
+            GenProfile.chunkDone();
+            return out;
+        }));
+    }
+
+    @Inject(method = "applyCarvers", at = @At("HEAD"), cancellable = true)
+    private void isspark$profileCarvers(WorldGenRegion region, long seed, RandomState randomState,
+                                        BiomeManager biomeManager, StructureManager structureManager,
+                                        ChunkAccess chunk, CallbackInfo ci) {
+        if (GenProfile.SKIP_CARVERS) {
+            ci.cancel();
+            return;
+        }
+        if (GenProfile.TIMING) {
+            GenProfile.begin();
+        }
+    }
+
+    @Inject(method = "applyCarvers", at = @At("RETURN"))
+    private void isspark$profileCarversEnd(WorldGenRegion region, long seed, RandomState randomState,
+                                           BiomeManager biomeManager, StructureManager structureManager,
+                                           ChunkAccess chunk, CallbackInfo ci) {
+        if (GenProfile.TIMING) {
+            GenProfile.addCarve(GenProfile.elapsed());
+        }
+    }
+
+    @Inject(method = "buildSurface(Lnet/minecraft/server/level/WorldGenRegion;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/chunk/ChunkAccess;)V", at = @At("HEAD"), cancellable = true)
+    private void isspark$profileSurface(WorldGenRegion region, StructureManager structureManager,
+                                        RandomState randomState, ChunkAccess chunk, CallbackInfo ci) {
+        if (GenProfile.SKIP_SURFACE) {
+            ci.cancel();
+            return;
+        }
+        if (GenProfile.TIMING) {
+            GenProfile.begin();
+        }
+    }
+
+    @Inject(method = "buildSurface(Lnet/minecraft/server/level/WorldGenRegion;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/chunk/ChunkAccess;)V", at = @At("RETURN"))
+    private void isspark$profileSurfaceEnd(WorldGenRegion region, StructureManager structureManager,
+                                           RandomState randomState, ChunkAccess chunk, CallbackInfo ci) {
+        if (GenProfile.TIMING) {
+            GenProfile.addSurface(GenProfile.elapsed());
+        }
     }
 }
