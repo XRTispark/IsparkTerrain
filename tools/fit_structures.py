@@ -4,7 +4,8 @@ Why this exists
 ---------------
 Vanilla vertical anchors are hardcoded for a min_y=-64 world where sea level is
 y=63. This mod uses min_y=-512 with sea level y=165 and a median surface of
-y=-228, so every absolute Y means something completely different.
+y=0 after the G1 lift (it was -228 before that), so every absolute Y means
+something completely different.
 
 The decisive mechanism (verified from JigsawPlacement bytecode):
 
@@ -26,7 +27,7 @@ vanilla structures into two groups:
     projection plus convert to a negative offset from the local surface.
 
 Placement must be surface-relative rather than sea-level-relative because this
-mod's median surface (-228) is far below its sea level (165), so a
+mod's median surface (0) is far below its sea level (165), so a
 sea-level-relative anchor would float underground structures in open water.
 
 Usage:

@@ -2,7 +2,7 @@
 
 Vanilla ore/underground placement rules use absolute or bottom-relative Y values
 tuned for a 384-block world (-64..320, surface 63). With this mod's container
-(-512..1535, surface median -228) those ranges fall outside the terrain:
+(-512..1535) those ranges fall outside the terrain:
 
     ore_diamond     trapezoid above_bottom -80..80  -> y -592..-432
     monster_room    uniform absolute 0 .. below_top 0
@@ -10,8 +10,8 @@ tuned for a 384-block world (-64..320, surface 63). With this mod's container
 
 Rewriting rule (plan decision D1), identical for `absolute` and `above_bottom`:
 
-    k       = 284 / 127 = 2.236     # new underground thickness / vanilla (63 -> -64)
-    SURFACE = -228                  # measured terrain p50, plan §4.1
+    SURFACE = 0                     # measured terrain p50 after the G1 lift
+    k       = (SURFACE - min_y) / 127 = 4.0315
     y_new   = round(SURFACE + (y_van - 63) * k)
     y_new   = clamp(y_new, -512, 1535)
     anchor  = {"above_bottom": y_new + 512}
@@ -26,6 +26,7 @@ sink if re-anchored. Nether/end features are skipped.
 Usage:
     python3 tools/adapt_features.py             # dry run, print table
     python3 tools/adapt_features.py --apply     # write override files
+    python3 tools/adapt_features.py --check     # compare disk with a fresh pass
     python3 tools/adapt_features.py --only ore_ # limit to a prefix list
 
 Written files land in
@@ -56,8 +57,8 @@ BIOME_PREFIX = "data/minecraft/worldgen/biome/"
 
 VANILLA_BOTTOM = -64     # vanilla min_y
 VANILLA_SURFACE = 63     # vanilla sea level, the anchor the vanilla bands assume
-SURFACE = -228           # this container's measured surface p50
-K = 284 / 127            # (63 - -64) vanilla thickness vs (-228 - -512) new
+SURFACE = 0              # this container's measured surface p50 (post-G1)
+K = (SURFACE - -512) / (VANILLA_SURFACE - VANILLA_BOTTOM)  # 4.0315
 MIN_Y, MAX_Y = -512, 1535
 # HeightProvider anchors are checked against [-2032, 2031] by the codec, so
 # above_bottom can only reach 2031 (y=1519). Anything above that has to be
@@ -176,10 +177,48 @@ def height_ranges(data: dict):
             yield entry, entry.get("height")
 
 
+def check_disk(dest_dir: pathlib.Path, rewritten, project: pathlib.Path) -> int:
+    """Compare the override files on disk with a fresh in-memory pass."""
+    expected = {name: data for name, data in rewritten}
+    on_disk: dict[str, pathlib.Path] = {}
+    if dest_dir.exists():
+        for path in dest_dir.rglob("*.json"):
+            key = path.relative_to(dest_dir).with_suffix("").as_posix()
+            on_disk[key] = path
+
+    problems: list[str] = []
+    for name, data in expected.items():
+        path = on_disk.pop(name, None)
+        if path is None:
+            problems.append(f"missing  {name}")
+            continue
+        try:
+            current = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            problems.append(f"bad json {name}: {exc}")
+            continue
+        if current != data:
+            problems.append(f"differs  {name}")
+    for name in sorted(on_disk):
+        problems.append(f"stale    {name}")
+
+    if problems:
+        print(f"\ncheck: FAILED ({len(problems)} problem(s))")
+        for problem in problems:
+            print(f"   {problem}")
+        print("re-run with --apply to regenerate, then delete stale files")
+        return 1
+    print(f"\ncheck: PASSED ({len(expected)} placed_feature override(s) match a fresh pass)")
+    return 0
+
+
 def main() -> int:
     global SURFACE, K
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="write the override files")
+    ap.add_argument("--check", action="store_true",
+                    help="recompute in memory and compare against the files on disk "
+                         "(exit 1 on any missing/differing/stale override)")
     ap.add_argument("--only",
         default="",
         help="comma separated name prefixes to process (default: all)",
@@ -274,6 +313,8 @@ def main() -> int:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
             print(f"wrote {out.relative_to(project)}")
+    if args.check:
+        return check_disk(dest_dir, rewritten, project)
     return 0
 
 

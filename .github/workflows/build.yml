@@ -28,6 +28,11 @@ jobs:
       - name: Build
         run: sh gradlew build --no-daemon
 
+      # The jar only exists now, so this is where the remap assertion can run.
+      # Without a jar the script prints SKIP and exits 0.
+      - name: Mixin remap check
+        run: python3 tools/check_mixins.py
+
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:

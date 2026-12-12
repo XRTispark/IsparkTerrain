@@ -7,6 +7,7 @@ only catches the failures that have actually happened in this repository:
     * a JSON file with a BOM, a trailing comma, or wrong encoding
     * a structure JSON that kept vanilla's small-Y `start_height` after the
       container moved to min_y=-512 (the "abandoned mineshaft in the sky" bug)
+    * a placed_feature override that no longer matches `adapt_features.py`
     * `build/probe-cp.txt` pointing at jars that no longer exist (the probe then
       dies with `Codec not found`)
     * `expand_density.py` failing to resolve a density-function reference
@@ -117,6 +118,29 @@ def check_structures(rep: Report) -> None:
         rep.ok("structure/*.json", f"{len(files)} files, no legacy absolute Y")
 
 
+def check_features(rep: Report) -> None:
+    """The 35 placed_feature overrides must match a fresh anchoring pass.
+
+    `adapt_features.py` used to default to the pre-G1 surface median, so an
+    accidental `--apply` would silently re-anchor every ore band 228 blocks
+    too low. The check re-derives them in memory and diffs against the disk.
+    """
+    print("placed_feature anchoring")
+    if _javaenv.minecraft_jar(required=False) is None:
+        rep.skip("adapt_features.py --check", "no minecraft-common.jar yet; run the build first")
+        return
+    proc = subprocess.run(
+        [sys.executable, str(TOOLS / "adapt_features.py"), "--check"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    tail = [line for line in proc.stdout.strip().splitlines() if line.strip()]
+    if proc.returncode != 0:
+        detail = tail[-1] if tail else proc.stderr.strip().splitlines()[-1]
+        rep.fail("adapt_features.py --check", detail[:200])
+        return
+    summary = next((line for line in reversed(tail) if line.startswith("check:")), "check: PASSED")
+    rep.ok("adapt_features.py --check", summary.removeprefix("check: ").strip())
+
+
 def check_probe_cp(rep: Report) -> bool:
     print("probe classpath")
     if not PROBE_CP.exists():
@@ -178,6 +202,7 @@ def main() -> int:
     check_py_compile(rep)
     check_json(rep)
     check_structures(rep)
+    check_features(rep)
     have_cp = check_probe_cp(rep)
     if not args.skip_expand:
         check_expand(rep, have_cp)
