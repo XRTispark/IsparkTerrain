@@ -294,18 +294,20 @@ P2 若要重启，先修这个工具，别信空 CSV。
 
 **目标**：给出可复现的生成耗时基线，并在**不改变地形外观**的前提下拿到收益；拿不到就明确"不改"。
 
-### P3.1 量化
+### P3.1 量化 ✅ 已完成（2026-12-12）
 
 - 新增 `tools/perf_probe.py`：给定 (grid, spacing)，分别记录
   `expand_density` 时间、`terrain_probe` 总耗时与每列耗时、JVM 峰值内存；
   输出 CSV，支持 `--repeat 3` 取中位数。
-- 记录基线：当前 9216 列 ≈ 653 s（≈ 71 ms/列，P1b 接入后实测），并记录 `size_horizontal=1`
-  （当前值，见 `noise_settings`）下的时间。
+- 实测基线（`--repeat 1`，9216 列）：`expand` **0.12 s**、探针 **637.6 s = 69.2 ms/列**、
+  子进程峰值 **480 MB**（旧记 653 s / 71 ms/列，差异属机器状态）。
 
-### P3.2 只试两个低成本杠杆
+### P3.2 只试两个低成本杠杆 ⛔ 已判死（`size_horizontal`，见 DEVELOPMENT 9.9.3）
 
 1. `noise.size_horizontal` 1 → 2/4（插值 cell 变粗，密度函数调用量按立方下降）；
-2. 若 P0 之后地物数量下降明显（大量空中尝试被省掉），记录其带来的附带收益。
+   **1→2 实测**：离线对插值结构性失明（exact 99.7%），游戏内地形整体重排、
+   forceload 794→814 s 无收益 → **已回退**，不做 4。
+2. 若 P0 之后地物数量下降明显（大量空中尝试被省掉），记录其带来的附带收益 —— 未观察到。
 
 判定：地形外观回归用 9216 列基线 + `analyze_surface.py` 的 `lambda`（spacing 16 才可信，§8.4）
 双重把关；`p50/p90/p99` 漂移 > 6 格或 lambda 漂移 > 15% 即判失败，回退。
@@ -347,17 +349,17 @@ P2 若要重启，先修这个工具，别信空 CSV。
 
 ***
 
-## 执行顺序与验收汇总（未完成部分）
+## 执行顺序与验收汇总（P0–P4 全部收口）
 
 | 阶段      | 交付物                                                       | 验收命令（本仓库可直接跑）                                     |
 | ------- | --------------------------------------------------------- | ------------------------------------------------- |
-| P1.7 ✅  | 见 P1.7 章（`river_segment.py` + 掩码/窗口/三档台阶 + `initial` 同步）      | 已过：台阶 0.43%、浅刻 0.60%、分位数零漂移、湿崖壁 15 段          |
+| P1.7 ✅  | 见 P1.7 章（`river_segment.py` + 掩码/窗口/三档台阶 + `initial` 同步）      | 已过：台阶 0.27%、浅刻 0.31%、分位数零漂移、湿崖壁 11 段（0.020，DEVELOPMENT 9.9.4） |
 | P2 ⛔  | 见 P2 章：**不可修**（无可用场，`depth` 保持绝对锚定）              | 已判：单场 R²≤0.28，残差 p90 ≈290 格是门槛 6 倍            |
-| P3      | `tools/perf_probe.py` + 一份结论（改或不改）                         | 基线 + `analyze_surface.py` 对比                       |
-| P4      | `tools/smoke.py`、`release.yml`、文档                           | `python3 tools/smoke.py`；打 tag 出 jar               |
+| P3 ✅  | `tools/perf_probe.py` + 结论（**不改**：`size_horizontal` 已试并回退）    | `python3 tools/perf_probe.py --repeat 1`（69.2 ms/列、480 MB） |
+| P4 ✅  | `tools/smoke.py`、`release.yml`、文档                           | `python3 tools/smoke.py`；打 tag 出 jar               |
 
 已完成阶段（P0/P1a/P1b）的交付物与验收见 §0 与 DEVELOPMENT §9.8/9.9，不再重复。
 
 环境注意（本容器已踩过，见 `combine.md` §5.4）：Java 直连下载会卡 0 字节，需 `curl` 预置发行版 +
-`JAVA_TOOL_OPTIONS` 代理；探针要 `<project>/.gradle-home` 指向真实 Gradle 缓存；
-JDK 25 可构建（`sourceCompatibility=21`）。
+`JAVA_TOOL_OPTIONS` 代理；探针用 `probe-cp.txt`（`printProbeClasspath` 现在每次强制重写，
+不再需要 `.gradle-home` 软链）；JDK 25 可构建（`sourceCompatibility=21`）。
