@@ -58,9 +58,10 @@ public class RouterFit {
         DensityFunction fd = r.finalDensity();
         Climate.Sampler sampler = rs.sampler();
 
-        System.out.println("x,z,surface,temp,veg,cont,ero,depth,ridges,sCont,sEro,sDepth,sWeird,prelim");
+        System.out.println("x,z,surface,temp,veg,cont,ero,depth,ridges,sCont,sEro,sDepth,sWeird");
         int minY = settings.noiseSettings().minY();
         int height = settings.noiseSettings().height();
+        double threshold = args.length > 2 ? Double.parseDouble(args[2]) : 0.0;
         try (BufferedReader br = Files.newBufferedReader(Paths.get(args[1]), StandardCharsets.UTF_8)) {
             String line = br.readLine();
             while ((line = br.readLine()) != null) {
@@ -70,12 +71,12 @@ public class RouterFit {
                 int z = Integer.parseInt(p[1].trim());
                 int surface = minY;
                 for (int y = minY + height - 1; y >= minY; y--) {
-                    if (fd.compute(ctx(x, y, z)) > 0.0) { surface = y; break; }
+                    if (fd.compute(ctx(x, y, z)) > threshold) { surface = y; break; }
                 }
                 DensityFunction.FunctionContext c0 = ctx(x, 0, z);
                 Climate.TargetPoint tp = sampler.sample(x >> 2, 0, z >> 2);
                 System.out.printf(java.util.Locale.ROOT,
-                    "%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f%n",
+                    "%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f%n",
                     x, z, surface,
                     r.temperature().compute(c0), r.vegetation().compute(c0),
                     r.continents().compute(c0), r.erosion().compute(c0),
@@ -83,8 +84,7 @@ public class RouterFit {
                     Climate.unquantizeCoord(tp.continentalness()),
                     Climate.unquantizeCoord(tp.erosion()),
                     Climate.unquantizeCoord(tp.depth()),
-                    Climate.unquantizeCoord(tp.weirdness()),
-                    r.preliminarySurfaceLevel().compute(c0));
+                    Climate.unquantizeCoord(tp.weirdness()));
             }
         }
     }
@@ -132,6 +132,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--settings", default="build/expanded.json")
     ap.add_argument("--csv", default="build/router_fit.csv")
+    ap.add_argument("--threshold", type=float, default=0.0,
+                    help="density above which a cell counts as solid; 0.02 skips floating crusts")
     args = ap.parse_args()
 
     cp = PROBE_CP.read_text(encoding="utf-8").strip()
@@ -146,13 +148,16 @@ def main() -> int:
 
     r = subprocess.run([JAVA, "-Djava.awt.headless=true", "-cp",
                         os.pathsep.join([str(workdir), cp]),
-                        "RouterFit", _javaenv.path(args.settings), str(COLUMNS)],
+                        "RouterFit", _javaenv.path(args.settings), str(COLUMNS),
+                        str(args.threshold)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         print(r.stdout, r.stderr)
         raise SystemExit("probe failed")
 
     rows = strip_log(r.stdout)
+    if len(rows) <= 1:
+        raise SystemExit("probe produced no rows (check build/probe_map.csv and the java output)")
     out = PROJECT / args.csv
     out.write_text("".join(x + "\n" for x in rows), encoding="utf-8")
     print(f"wrote {out.relative_to(PROJECT)} ({len(rows) - 1} rows)")

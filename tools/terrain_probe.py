@@ -57,6 +57,10 @@ public class TerrainProbe {
         int spacing = Integer.parseInt(args[5]);
         int originX = args.length > 6 ? Integer.parseInt(args[6]) : 0;
         int originZ = args.length > 7 ? Integer.parseInt(args[7]) : 0;
+        // Density threshold for "solid". 0.0 reports the topmost positive cell, which in this
+        // world is often a floating crust (54% of columns are multi-layer); 0.02 skips those
+        // and lands ~7 blocks below the true ground.
+        double threshold = args.length > 8 ? Double.parseDouble(args[8]) : 0.0;
 
         JsonObject root;
         try (Reader r = Files.newBufferedReader(settingsPath, StandardCharsets.UTF_8)) {
@@ -100,7 +104,7 @@ public class TerrainProbe {
                         public int blockY() { return by; }
                         public int blockZ() { return bz; }
                     });
-                    if (d > 0.0) { surface = y; break; }
+                    if (d > threshold) { surface = y; break; }
                 }
                 sb.append(x).append(',').append(z).append(',').append(surface).append('\n');
             }
@@ -135,6 +139,9 @@ def main() -> int:
                     help="world X of the first sampled column (default 0)")
     ap.add_argument("--origin-z", type=int, default=0,
                     help="world Z of the first sampled column (default 0)")
+    ap.add_argument("--threshold", type=float, default=0.0,
+                    help="density above which a cell counts as solid (0 = topmost positive cell, "
+                         "0.02 skips floating crusts)")
     args = ap.parse_args()
 
     root = pathlib.Path(__file__).resolve().parent.parent
@@ -154,7 +161,7 @@ def main() -> int:
         str(pathlib.Path(args.settings).resolve()),
         str(args.min_y), str(args.height), str(out_csv),
         str(args.grid), str(args.spacing),
-        str(args.origin_x), str(args.origin_z),
+        str(args.origin_x), str(args.origin_z), str(args.threshold),
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
