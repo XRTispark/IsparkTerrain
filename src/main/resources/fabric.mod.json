@@ -35,6 +35,8 @@
     "fabric-api": "*"
   },
   "suggests": {
-    "modmenu": "*"
+    "modmenu": "*",
+    "distanthorizons": "*",
+    "voxy": "*"
   }
 }

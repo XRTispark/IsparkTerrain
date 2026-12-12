@@ -57,11 +57,12 @@ public class ClimateProbe {
         RandomState rs = RandomState.create(settings, lookup.lookupOrThrow(Registries.NOISE), 12345L);
         Climate.Sampler sampler = rs.sampler();
         DensityFunction fd = rs.router().finalDensity();
+        DensityFunction ridges = rs.router().ridges();
         int minY = settings.noiseSettings().minY();
         int height = settings.noiseSettings().height();
 
-        System.out.printf("%-18s %-9s %-9s %-9s %-9s %-9s %-22s%n",
-            "x,z", "cont", "ero", "depth", "weird", "temp", "biome (surface)");
+        System.out.printf("%-18s %-9s %-9s %-9s %-9s %-9s %-9s %-22s%n",
+            "x,z", "cont", "ero", "depth", "weird", "temp", "ridges", "biome (surface)");
         for (int i = 2; i < args.length; i++) {
             String[] parts = args[i].split(",");
             int x = Integer.parseInt(parts[0].trim());
@@ -82,14 +83,21 @@ public class ClimateProbe {
             Climate.TargetPoint tp = sampler.sample(x >> 2, surface >> 2, z >> 2);
             Holder<Biome> biome = biomeSource.getNoiseBiome(x >> 2, surface >> 2, z >> 2, sampler);
             String name = biome.unwrapKey().map(k -> k.location().getPath()).orElse("?");
+            final int surfaceY = surface;
+            double ridge = ridges.compute(new DensityFunction.FunctionContext() {
+                public int blockX() { return x; }
+                public int blockY() { return surfaceY; }
+                public int blockZ() { return z; }
+            });
 
-            System.out.printf("%-18s %-9.3f %-9.3f %-9.3f %-9.3f %-9.3f %-22s  (surface %d)%n",
+            System.out.printf("%-18s %-9.3f %-9.3f %-9.3f %-9.3f %-9.3f %-9.3f %-22s  (surface %d)%n",
                 x + "," + z,
                 Climate.unquantizeCoord(tp.continentalness()),
                 Climate.unquantizeCoord(tp.erosion()),
                 Climate.unquantizeCoord(tp.depth()),
                 Climate.unquantizeCoord(tp.weirdness()),
                 Climate.unquantizeCoord(tp.temperature()),
+                ridge,
                 name, surface);
         }
     }
