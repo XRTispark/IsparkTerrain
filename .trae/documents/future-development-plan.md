@@ -4,6 +4,9 @@
 > 组织方式：按缺陷优先级 P0 → P4，每个阶段独立可发布、有可复现验收。
 > 当前基线：seed 12345、9216 列 `min -471 / p50 -228 / p90 111 / p99 646 / max 1470`，
 > 容器 `-512..1535`、海平面 165、地表中位数 **-228**（下文多处要用这个数）。
+>
+> 进度：P0 ✅（提交 `e56698f`，35 个 `placed_feature` 覆盖，基线零变化）；
+> P1 已按实测重写为"只交付测量"（D7）；P2–P4 未开始。
 
 ---
 
@@ -13,7 +16,7 @@
 |---|---|---|---|
 | 1 | **地物/矿石仍用原版绝对高度** | `ore_diamond` 的 `height_range` 是 `trapezoid above_bottom -80..80`，在 `min_y=-512` 下等于 **y -592..-432**，大半落到世界底以下 | 钻石带只剩底部 80 格；其它矿种可能整段落空 |
 | 2 | **地牢/熔岩湖锚在 y=0 以上** | `monster_room`、`lake_lava_underground` 都是 `height_range uniform absolute 0 .. below_top 0`（y 0..1535） | 这两个地物只能在山体里出现，/locate 之外几乎遇不到 |
-| 3 | **河流跨越巨大高差** | `river` / `frozen_river` 的 `weirdness [-0.02,0.02]`、`continentalness [-0.2,1]`、`depth 0`；地形高度由 offset 分位数映射驱动，weirdness≈0 的等值线会横穿 -400..+1400 | 出现"悬崖上的河""干河谷"，水面只在 y<165 处才有 |
+| 3 | **河流群系全部落在深水里** | 实测 2304 列：`river`/`frozen_river` 占 **6.9%**，其地表 p10 **-445** / p50 **-390** / p90 -26 / max **16**；`\|surface-165\|` p50 = 555；海平面带（140..190）46 列里 river **0** 条 | 不是"悬崖上的河/干河谷"（实测 0 条），而是**深海里的河**：群系标签错位，水本来就有 |
 | 4 | `depth` 仍是绝对 Y 线性映射 | depth p50：-512→+0.359、-228→≈0、165→-0.633；洞穴带只能压在深部，`deep_dark` 顶端实测 -460 而非 -221 | 深暗/洞穴分层不自然（9.2 残留限制、9.7 未接入的实验） |
 | 5 | 2048 容器生成慢 | 9 分钟/9216 列探针；服务端 `save-all flush` 1–2 分钟、`Can't keep up 1794 ticks`（DEVELOPMENT §7.2） | 开新图/远行体验差；只影响体验不影响正确性 |
 
@@ -81,37 +84,68 @@
 
 ---
 
-## P1 河流：让水面与高差对齐（玩法可见）
+## P1 河流：实测结案 + 只交付测量工具（不改世界数据）
 
-**目标**：河流不再出现在陡坡/高海拔；水面只出现在海平面附近的低地，减少"悬崖河"。
+**结论先行（2026-12-12 实测，2304 列 = 48×48、spacing 256、origin -6144、seed 12345）**
 
-**现状**：`river`/`frozen_river` 只约束 `weirdness [-0.02,0.02]` + `continentalness [-0.2,1]`，
-`depth 0`、`offset 0`。地形高度由 `offset` 经分位数 spline 决定，所以"哪条等值线对应多高"是可测的。
+| 指标 | 实测值 |
+|---|---|
+| `river` + `frozen_river` 列 | 159 / 2304 = **6.9%** |
+| 这些列的地表 | p10 **-445** / p50 **-390** / p90 -26 / max **16** |
+| `\|surface-165\|` | p50 **555** 格 |
+| 海平面带 140..190 的列 | 46 列（2.0%），其中 river **0** 条 |
+| `r(surface, continentalness / erosion / weirdness / depth)` | **+0.53** / -0.19 / +0.19 / -0.50 |
 
-### P1.1 先测量，不改数据
+三条判断（对应原计划的判据）：
 
-- 新增 `tools/river_probe.py`（约 80 行，复用 `terrain_probe.py` 的 CSV 与 `density_column.py`
-  的采样类）：在 96×96 网格上，对每列同时取
-  `surface`（探针）、`offset`、`continentalness`、`erosion`、`weirdness`（Climate.Sampler），
-  输出 `surface ~ offset` 的相关系数与分箱表（每 0.05 一箱：surface 的 p10/p50/p90）。
-- 判据：若 `|r| ≥ 0.7`，说明 offset 能稳定约束高度 → 走 P1.2 数据方案；
-  否则记为该路线的失败证据，只做 P1.3 的窄带缓解。
+1. **原判据 `|r| ≥ 0.7` 不成立**：continentalness 只解释 28% 的高度方差，窗口化无法把河钉在 165。
+   更硬的一条：`weirdness ≈ 0`（占 5.2% 列）与"地表接近 165"几乎不重叠——海平面带 46 列里 0 条 river。
+2. **"悬崖上的河 / 干河谷"在当前构建里不存在**：river 列最高 y=16，全部潜在水下。真正症状是
+   **深海里的河**（群系标签错位），水由 aquifer 按 `sea_level=165` 正常填充。
+3. **根因在选择器之外**：原版 `river` 的 `depth: 0` 对应 y≈63（海平面）；本世界 depth 零点被重锚到
+   地表 p50（-228），且 `offset` spline 重拟合后"`weirdness≈0` → 谷底贴海平面"的塑形已经丢失。
+   选择器只有 6 个气候参数、没有高度信息（`offset` 字段是 `Climate$ParameterPoint` 的 **long tiebreaker**，
+   javap 已确认：`ParameterPoint(6×Parameter, long offset)`，不参与地形采样）。
 
-### P1.2 收窄河流参数（`dimension/overworld.json`，三行改动）
+→ 因此 P1 从"把河修到海平面"改为"**把这件事测清楚并留档**"，真修并入 P2 的 offset/depth 重拟合。
+（决策 D7）
 
-- 把 `river`/`frozen_river` 的 `continentalness [-0.2,1]` 换成由 P1.1 反查得到的
-  **海平面窗口**：取 surface ∈ [140, 195] 对应的 offset 分箱（预期宽度 0.05~0.12），
-  同时把 `weirdness` 保持 `[-0.02,0.02]` 不变（保证仍是"细带"）。
-- 若 offset 与高度相关性不足，退一步：额外加 `erosion` 约束（低侵蚀区坡缓），
-  并在 `docs/DEVELOPMENT.md` 记一条"河流仍可能有落差"的已知限制。
+### P1.1 `tools/river_probe.py`（本阶段唯一代码交付）
+
+- 骨架照 `biome_gradient.py --measure` 的 Java 采样段，**不要**新写 `RandomState`：
+  `RandomState.create(settings, lookup, 12345L)` → `rs.sampler()`；
+  群系用 `MultiNoiseBiomeSource.CODEC` 解析 `dimension/overworld.json` 的 `biome_source`，
+  再 `biomeSource.getNoiseBiome(x>>2, surface>>2, z>>2, sampler)`（与 `climate_probe.py` 同法）。
+- 输入：`terrain_probe.py --csv-out` 的 `x,z,surface` CSV。
+  参数：`--settings build/ex.json --dimension src/main/resources/data/minecraft/dimension/overworld.json
+  --csv <cols.csv> --out build/river_probe.csv [--report]`。
+- 每列输出（列序与 `climate_probe.py` 对齐）：
+  `x,z,surface,continentalness,erosion,depth,weirdness,temperature,humidity,biome`。
+- `--report` 打印：river 列数/占比、surface 的 p10/p50/p90、`|s-165|` 的 p50/p90、
+  `surface∈[140,190]` 的列数与其中 river 数、四个参数的 Pearson r、
+  cont（0.1 宽）与 weirdness（0.05 宽）的分箱表（p10/p50/p90）。
+- 缺 `build/probe-cp.txt` 时按现有工具的方式提示 `gradlew printProbeClasspath`。
+
+### P1.2 数据改动：无
+
+`dimension/overworld.json`、`noise_settings`、`placed_feature` 一行都不动。本阶段仓库改动只有
+新增工具与文档，所以 9216 列基线**结构上不可能变**。
 
 ### P1.3 验收
 
-- 离线：`density_column.py --biome-scan --ys` 在 -100/-50/0/100/165/200 各扫 32×32，
-  `river` 命中应集中在 100..200，且 **不得出现在 y>250 或 y<-100**。
-- 游戏内：`locate biome minecraft:river` 取 3 个点，用 `decode_column.py` 确认水面高度
-  在 150..175、且上下游 64 格内高差 ≤ 8 格（用 `column_surface.py` 取岩面后比较）。
-- 回归：9216 列基线不变（只改群系参数，不碰密度函数）。
+1. `python3 tools/river_probe.py --settings build/ex.json --dimension <dim> --csv /tmp/cols.csv
+   --out build/river_probe.csv --report` 的六项关键数字与上表一致（±2% 以内，容许网格差异）。
+2. `git status` 无任何 `src/main/resources/**` 改动；`sh gradlew build` 产出的 jar 与 P0 同尺寸
+   （46,296 B）、`placed_feature` 仍 35 个。
+3. 9216 列基线复跑，六项逐位一致（预期不变，仍跑一次留证）。
+4. 文档：DEVELOPMENT 新增 §9.9「河流为何不在海平面」（本表 + 根因 + `offset` 是 tiebreaker 的 javap 证据）；
+   README 已知限制加一条；combine.md §8 标注 P1 结案（不改数据）。
+
+### P1.4 交给 P2 的接口
+
+- P2 重拟合 `offset`/`depth` 时，验收改为让 `weirdness≈0` 的列落到 160..170：
+  用 `river_probe.py --report` 判定 river 列 surface 的 **p10..p90 ⊆ [140,190]**，且 river 占比 ≥0.5%。
+- 若 P2 走不通，P1 的结论即最终状态：河流全部在水下，只剩群系标签差异。
 
 ---
 
@@ -210,6 +244,7 @@
 | D4 | P3 只试 `size_horizontal`，其余不动 | 唯一不改世界数据就能试的旋钮 |
 | D5 | 每阶段独立提交、独立验收；P2 失败则整段回退 | 世界数据改坏很难回滚 |
 | D6 | `mineshaft`/`stronghold` 默认不动 | Y 在代码里，Mixin 成本高于收益 |
+| D7 | P1 只交付测量工具与结论，**不改世界数据** | 实测 `r(surface, cont)=0.53 < 0.7` 且海平面带里 0 条 river；选择器无高度信息（`offset` 是 `ParameterPoint` 的 long tiebreaker），数据层修不了；真修并入 P2 |
 
 ---
 
@@ -217,8 +252,8 @@
 
 | 阶段 | 交付物 | 验收命令（本仓库可直接跑） |
 |---|---|---|
-| P0 | `tools/adapt_features.py` + `placed_feature/*.json` | `python3 tools/adapt_features.py`；`sh gradlew build`；基线复跑 |
-| P1 | `tools/river_probe.py`；`dimension/overworld.json` 两行 | `density_column.py --biome-scan`；`locate biome river` ×3 |
+| P0 ✅ | `tools/adapt_features.py` + 35 个 `placed_feature/*.json` | `python3 tools/adapt_features.py`；`sh gradlew build`；基线复跑 |
+| P1 | `tools/river_probe.py` + §9.9 结论文档（**不改世界数据**） | `river_probe.py --report` 复现六项数字；`git status` 无 `src/main/resources/**`；基线复跑 |
 | P2 | 新 `surface_pred` + `climate_depth` 接入 + 三组 depth 带 | `--depth-scan`/`--biome-scan`；`execute if biome` 四点 |
 | P3 | `tools/perf_probe.py` + 一份结论（改或不改） | 基线 + `analyze_surface.py` 对比 |
 | P4 | `tools/smoke.py`、`release.yml`、文档 | `python3 tools/smoke.py`；打 tag 出 jar |
