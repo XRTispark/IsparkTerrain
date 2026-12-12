@@ -78,6 +78,20 @@ public class DensityColumn {
             return;
         }
 
+        if (args[1].equals("deepdark")) {
+            // args: dimension.json surface.csv out.csv
+            JsonObject dim;
+            try (Reader r = Files.newBufferedReader(Paths.get(args[2]), StandardCharsets.UTF_8)) {
+                dim = JsonParser.parseReader(r).getAsJsonObject();
+            }
+            MultiNoiseBiomeSource source = MultiNoiseBiomeSource.CODEC.codec()
+                .parse(ops, dim.getAsJsonObject("generator").getAsJsonObject("biome_source"))
+                .getOrThrow(m -> new IllegalStateException(String.valueOf(m)));
+            deepDarkTops(source, rs.sampler(), rs.router().depth(),
+                         Paths.get(args[3]), Paths.get(args[4]), minY, height);
+            return;
+        }
+
         int x = Integer.parseInt(args[1]);
         int z = Integer.parseInt(args[2]);
         DensityFunction fd = rs.router().finalDensity();
@@ -144,6 +158,54 @@ public class DensityColumn {
         }
     }
 
+    /** For each (x,z,surface) row, find the depth interval where deep_dark wins.
+     *
+     * Along a column only `depth` changes (every other climate channel has
+     * y_scale 0), and depth is linear in y, so the biome pick is fully described
+     * by the depth value. Reporting the deep_dark depth interval lets a band
+     * edit be evaluated in Python without re-running the probe.
+     */
+    static void deepDarkTops(MultiNoiseBiomeSource source, Climate.Sampler sampler,
+                             DensityFunction depth, Path surfaceCsv, Path outCsv,
+                             int minY, int height) throws Exception {
+        double slope = 3.0 / height;              // |d(depth)/dy| of y_clamped_gradient
+        java.util.List<String> lines = Files.readAllLines(surfaceCsv, StandardCharsets.UTF_8);
+        try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(outCsv, StandardCharsets.UTF_8))) {
+            out.println("x,z,surface,depth_surface,dd_lo,dd_hi");
+            int n = 0;
+            for (String line : lines) {
+                if (line.isBlank() || line.startsWith("x,")) continue;
+                String[] p = line.split(",");
+                int x = Integer.parseInt(p[0].trim());
+                int z = Integer.parseInt(p[1].trim());
+                int s = Integer.parseInt(p[2].trim());
+                final int bx = x, by = s, bz = z;
+                double ds = depth.compute(new DensityFunction.FunctionContext() {
+                    public int blockX() { return bx; }
+                    public int blockY() { return by; }
+                    public int blockZ() { return bz; }
+                });
+                double lo = Double.NaN, hi = Double.NaN;
+                for (int k = 0; k <= 90; k++) {
+                    double d = k / 100.0;
+                    int y = (int) Math.round(s + (ds - d) / slope);
+                    if (y < minY || y > minY + height - 1) continue;
+                    String name = source.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y),
+                            QuartPos.fromBlock(z), sampler)
+                        .unwrapKey().map(kk -> kk.location().toString()).orElse("");
+                    if (name.endsWith("deep_dark")) {
+                        if (Double.isNaN(lo)) lo = d;
+                        hi = d;
+                    }
+                }
+                out.println(x + "," + z + "," + s + "," + ds + ","
+                    + (Double.isNaN(lo) ? "" : lo) + "," + (Double.isNaN(hi) ? "" : hi));
+                if (++n % 1000 == 0) System.out.println("  " + n + " columns");
+            }
+            System.out.println("deepdark: wrote " + outCsv + " (" + n + " columns)");
+        }
+    }
+
     /** Count which biome multi_noise picks at each Y over a grid. */
     static void biomeScan(MultiNoiseBiomeSource source, Climate.Sampler sampler, String[] ys,
                           int grid, int spacing, int originX, int originZ) {
@@ -190,6 +252,12 @@ def main() -> int:
                     help="sample the depth router over a grid instead of one column")
     ap.add_argument("--biome-scan", action="store_true",
                     help="count multi_noise biome picks per Y over a grid")
+    ap.add_argument("--deep-dark", action="store_true",
+                    help="per column: depth at the surface + the deep_dark depth interval "
+                         "(G2 tuning without re-running the probe)")
+    ap.add_argument("--surfaces", default=None,
+                    help="--deep-dark: CSV from terrain_probe --csv-out (x,z,surface,...)")
+    ap.add_argument("--out", default="build/deepdark.csv", help="--deep-dark: output CSV")
     ap.add_argument("--dimension", default="src/main/resources/data/minecraft/dimension/overworld.json",
                     help="biome-scan: dimension JSON holding the multi_noise source")
     ap.add_argument("--ys", default="-512,-400,-300,-221,-100,0,165,400,1000",
@@ -207,6 +275,11 @@ def main() -> int:
         java_args = ["biome", _javaenv.path(args.dimension), args.ys,
                      str(args.grid), str(args.spacing),
                      str(args.origin_x), str(args.origin_z)]
+    elif args.deep_dark:
+        if not args.surfaces:
+            ap.error("--deep-dark needs --surfaces <terrain_probe csv>")
+        java_args = ["deepdark", _javaenv.path(args.dimension),
+                     _javaenv.path(args.surfaces), _javaenv.path(args.out)]
     else:
         if args.x is None or args.z is None:
             ap.error("column mode needs --x and --z (or use --depth-scan/--biome-scan)")
