@@ -22,7 +22,25 @@ import zipfile
 
 import _javaenv
 
-MC_JAR = _javaenv.PROJECT / ".gradle-home/caches/fabric-loom/1.21.4/minecraft-common.jar"
+def _mc_jar() -> pathlib.Path:
+    """Old loom layout first, then whatever `printProbeClasspath` actually emitted.
+
+    Loom has moved this jar between `<gradle-home>/caches/fabric-loom/...` and the
+    project-local `.gradle/loom-cache/...` across versions/environments; when the
+    first path is stale the expansion used to fail with a bare FileNotFoundError.
+    """
+    old = _javaenv.PROJECT / ".gradle-home/caches/fabric-loom/1.21.4/minecraft-common.jar"
+    if old.exists():
+        return old
+    cp = _javaenv.PROJECT / "build" / "probe-cp.txt"
+    if cp.exists():
+        for entry in cp.read_text(encoding="utf-8").strip().split(":"):
+            if "minecraft-common" in entry and entry.endswith(".jar"):
+                return pathlib.Path(entry)
+    return old
+
+
+MC_JAR = _mc_jar()
 DF_PREFIX = "data/minecraft/worldgen/density_function/"
 
 
