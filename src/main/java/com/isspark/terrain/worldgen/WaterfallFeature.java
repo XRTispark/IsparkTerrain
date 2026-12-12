@@ -14,7 +14,7 @@ import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConf
  * Places a vertical water sheet against a cliff face that crosses sea level.
  *
  * <p>The aquifer stops at {@code sea_level}, so above it there is no standing
- * water and the carved "waterfall steps" (river_height_window) only ever show a
+ * water and the carved "waterfall steps" (river_surface_window) only ever show a
  * dry drop plus a pool at the bottom. This feature looks for a column whose
  * top is at or below the water line with a steep neighbour above it, then fills
  * the air between the pool surface and the cliff top with water source blocks.

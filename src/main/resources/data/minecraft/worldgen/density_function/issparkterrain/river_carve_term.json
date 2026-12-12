@@ -6,7 +6,7 @@
     "argument1": "minecraft:issparkterrain/river_mask",
     "argument2": {
       "type": "minecraft:mul",
-      "argument1": "minecraft:issparkterrain/river_height_window",
+      "argument1": "minecraft:issparkterrain/river_surface_window",
       "argument2": "minecraft:issparkterrain/river_step"
     }
   }

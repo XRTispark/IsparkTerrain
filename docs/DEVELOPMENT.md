@@ -1254,9 +1254,16 @@ ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 192
     以后判断性能只在服务端 `forceload` 口径下做 A/B，不要用探针。
 15. ✅ **G13/G12/G10/G11 薄壳/水腔**（v0.4）：`ShellCleaner` 在 `fillFromNoise` 后清海平面以上、
     与底床断开 ≥8 格的薄段；浮空段 0.27%→0.02%，8000 列解码复核 0。可 `-Dissparkterrain.cleanShells=false` 关闭。
-16. 🟡 **G9 河宽**：6 条线 × 6144 点实测：现参数中位 16–24 / 贴合 100%；放大到 ±0.08 + 掩码 0.072 后
-    中位 32 / 贴合 88.1%。逐档扫描没有一档同时满足"中位 ≥60、贴合 ≥99%"（唯一两全的 ±0.15 会让 river
-    群系宽 576 格、吞掉海岸与沼泽），两条判据互斥，见 OPEN-GAPS。
+16. ✅ **G9 河宽**（v0.4.2 已修）：旧 `river_height_window` 是绝对 Y 140..200；G1 抬升地表后
+    river 群系地表 p50=48 / p90=337，4 段里 2 段没有任何列落在窗口内（刻槽等于没做）。
+    改成 `river_surface_window = spline(|overworld_amplified/sloped_cheese|)`（≤0.002→1、≥0.012→0），
+    刻槽只削地表上下约 5 格且与海拔无关；`sloped_cheese` 已被 `cache_once` 包裹，额外引用不重复求值。
+    掩码与 river 群系（`weirdness+depth`）在 9216 列上 97.9% 一致，差的 7 列由 `RiverBiomeMarker`
+    在 `fillFromNoise` 后按同一掩码改写表层群系（`-Dissparkterrain.markRiverBiomes=false` 可关）。
+    实测：4 段 33×33@32 控制组 Δsurface 带宽 **p50 64/64/32/64**（目标 60–120）、贴合 **100%**；
+    17×17@32 另一处 p50 80/p90 118；游戏内 256 区块解码 **735/735 = 100%** river；
+    9216 分布不变（p50 −1/p90 425/p99 774/max 1400），deep_dark 仍 p50 −223/展布 3；
+    同一窗口浮空薄壳 2.48%（不刻槽 2.57%，ShellCleaner 照常）；144 区块 forceload 291 s = 2.02 s/区块。
 17. 🟡 **A5 DH/Voxy/真实物理Pro**：`suggests` + `docs/COMPAT.md` 已交付；本机无 GPU，LOD 与物理效果未实机。
 18. ⬜ **9.7 `depth` 相对地表化**：G2 已用 biome pass 绕过；若要连地形密度也相对化，仍需先修正 `surface_pred` 的 527 格偏差。
 

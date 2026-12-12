@@ -73,18 +73,22 @@ WRG 的河流由 `RiverNode`/`RiverBasin`/`BuildRivers`/`FilterRivers`/`BufferRi
 `growthRate`、`nodeDistance` 等公开静态字段）决定，最后在 `distributeWater` 阶段
 按高度场把水灌进低洼处。
 
-对比本仓库现状：`issparkterrain/river_height_window` 是一个**绝对 Y 的横带**
+对比本仓库现状（v0.4.1 之前）：`issparkterrain/river_height_window` 是一个**绝对 Y 的横带**
 （140..200 之间权重 1，之外为 0），`river_carve_term` 以 `-0.02` 的幅度在整个横带上削减密度。
-后果正是 G13：地表高于 200 的列被横带削掉一层，留下"浮空薄壳"。
-**这也是 B2 的直接依据：刻槽门控必须相对地表，而不是绝对 Y。**
+后果有两个：G13 的浮空薄壳（地表高于 200 的列被横带削掉一层），以及 v0.3 抬升地表后
+**绝大多数 river 群系（地表 −66..337）都落在窗口外**，刻槽实际不起作用。
+**这也是 B2/G9 的直接依据：刻槽门控必须相对地表，而不是绝对 Y。**
 
 ### 3.3 "水面由高度场决定"而不是"3D 密度刻槽"
 
 WRG 先用 2D 高度场决定哪一列低于水面，再把水填到 `sea`。
 本仓库没有 2D 高度场可写（只有 `WORLD_SURFACE_WG` 与 density_function），
-但可以用 `initial_density_without_jaggedness`（已等于 `river_carve`）的顶面作代理，
-或者用 `issparkterrain/surface_pred`（现有 spline，尚未被引用）作**离线拟合的地表估计**。
-B2 采用后者：用 `surface_pred` 把 `river_height_window` 改成"相对地表的窗口"。
+但 density_function 自己就能给出"离地表多近"：`overworld_amplified/sloped_cheese`
+（已被 `cache_once` 包裹）的**零交叉就是本地地表**，|值| 越小越靠近地表。
+v0.4.2 因此把 `river_height_window` 换成 `river_surface_window = spline(|sloped_cheese|)`
+（≤0.002 权重 1、≥0.012 归零），刻槽只作用在地表上下约 5 格内，且**与海拔无关**；
+`sloped_cheese` 同时被 `river_base` 引用，`cache_once` 让额外引用不重复求值。
+这比 `surface_pred` 的 527 格误差可靠，也不需要额外的 2D 高度场。
 
 ### 3.4 侵蚀在最后一步
 
@@ -92,13 +96,13 @@ WRG 在河流之后跑 `applyFlowErosion`，把坡度削平。本仓库对应的
 `overworld_amplified/factor` 与 `sloped_cheese` 的 `quarter_negative`，
 G5 已实测"重调只会破坏现状"，因此**不动**。
 
-## 4. 对本仓库 v0.4.0 的落点
+## 4. 对本仓库 v0.4 的落点
 
 | 阶段 | 采用 | 依据 |
 |---|---|---|
 | A2（G2） | 不改 `depth` 函数的结构，改 `dimension/overworld.json` 里 `deep_dark`/`lush_caves`/`dripstone_caves` 的 `depth` 参数区间，使 deep_dark 顶端相对地表上移；用 `--biome-scan` 逐档验证 | §3.1 的比例分档说明"绝对 Y 反推"不可行，改群系区间不改变地形密度（比改 depth 函数风险低一个量级） |
-| B2（G13/G12） | 把 `river_height_window` 的绝对 Y 换成"相对 `surface_pred` 的窗口"，让刻槽只削地表附近；另加可选的生成后薄盖清理 | §3.2、§3.3 |
-| B3（G9） | 保持 `river_mask` 的 `|ridges|` spline 口径，只按验收宽度微调两个节点 | WRG 的图算法无法搬运；宽度只能由掩码 spline 控制 |
+| B2（G13/G12） | `river_height_window` 的绝对 Y 换成 `river_surface_window = spline(|sloped_cheese|)`（v0.4.2），刻槽只削地表上下约 5 格；另加 `ShellCleaner` 清理生成后薄盖 | §3.2、§3.3 |
+| B3（G9） | 保持 `river_mask` 的 `|ridges|` spline 口径；刻槽窗口改为相对地表后，river 群系在各海拔都能被刻到（宽度/贴合实测见 DEVELOPMENT 9.12） | WRG 的图算法无法搬运；v0.4.1 的绝对窗口让多数 river 群系落在窗口外 |
 
 ## 5. 未采用 / 明确不做
 

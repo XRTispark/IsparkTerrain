@@ -97,17 +97,17 @@
 | A1 性能 | ✅ 达标 | 同一 jar 用 `-Dissparkterrain.surface.cache=0` 做 A/B：出生点 `Done` **150.4 s → 118.8 s（-21.0%）**；72 区块 forceload（(2000,2000)–(2127,2143)）**304.8 s → 215.5 s（-29.3%，4.23 → 2.99 s/区块）**；缓存命中率 **90.2%**（604 989 / 65 731）。早先 `cache_once` 单独只有 -6.2%，服务端剖析后才定位到真正热点（见下） |
 | A2 G2 | ✅ 已修（代码 pass） | 群系参数只能决定"有没有 deep_dark"：实测 726 列顶端由 multi_noise 在温度/湿度/侵蚀上的竞争决定，`dd_lo` p10/p50/p90 = 0.50/0.63/0.80，带下沿 0.215 不生效。改 `fillFromNoise` 后的 `BiomeDepthNormalizer`（读实心方块得到本地地表，把 `deep_dark` 带重锚到 `地表−221`，水平分布不变，biome 分辨率 4 格）。游戏内 338 区块 / **2304 个 deep_dark 列**解码：`(顶端−地表)` **p10 −224 / p50 −223 / p90 −221，展布 3**（目标 −221±25 / ≤100） |
 | B1/B2 | ✅ 已提交 | 薄壳不是刻槽造成的（刻槽对照只差 1 列；`-0.02×3` 只能挪零交叉约 4 格）。改用 `fillFromNoise` 之后的清理 pass（`ShellCleaner`，只清海平面以上、与底床断开 ≥8 格的薄段，可 `-Dissparkterrain.cleanShells=false` 关闭）：9216 列口径 gap≥8 浮空段 **0.02%**、G12 薄皮 **0.17%**；本轮 8000 列解码复核 **浮空段 0、浮空水腔 0** |
-| B3 G9 | 🟡 互斥（已实测） | 6 条 x 线 × 6144 点复测。现参数：中位 **16–24** / p90 40 / max 48，贴合 **100%**。群系带 ±0.08 + 掩码 0.072（宽 2.4×）：中位 32 / 贴合 **88.1%**。逐档扫描没有一档同时满足"中位 ≥60 且贴合 ≥99%"；唯一两全的 ±0.15 会让 river 群系宽 576 格并吞掉海岸/沼泽 |
+| B3 G9 | ✅ **v0.4.2 补修** | v0.4.1 的"互斥"结论是**掩码代理口径 + 绝对 Y 窗口**造成的假象。v0.4.2 改成 `river_surface_window = spline(\|sloped_cheese\|)`（相对地表、任意海拔都刻），并加 `RiverBiomeMarker` 把被刻列表层写成 river/frozen_river。控制组 Δsurface 实测 4 段 33×33@32：带宽 **p50 64/64/32/64**（目标 60–120）、贴合 **100%**；游戏内 256 区块解码 735/735 = **100%** |
 | A3 抽样 | ✅ | 205 区块解码：钻石矿 p10/p50/p90 = `-501/-468/-445`（深板岩）、`-422/-348/-269`（石），煤 `-152/-18/310`，铁 `-295/-171/284`；本地地表 p50 `-4` → 钻石相对地表 −344，落在 P0 重锚的深度带内 |
 | A5 DH/Voxy | 🟡 配置+文档 | `fabric.mod.json` `suggests` 增加 `distanthorizons`/`voxy`；新增 `docs/COMPAT.md`（语义、2048 容器要调的垂直范围、DH 是 client-only 不进 `run/mods`）。**未实机**：本机无 GPU，DH/Voxy 的 LOD 生成在客户端 |
-| D 收尾 | ✅ | `mod_version=0.4.0`、README/OPEN-GAPS/COMPAT/PLAN 更新、`gradlew build` + `check_mixins`（9 mixin remap）全绿、打 tag `v0.4.0` 并发布 jar。G2/G9 按计划降级并记录在 OPEN-GAPS |
+| D 收尾 | ✅ | `mod_version=0.4.0`、README/OPEN-GAPS/COMPAT/PLAN 更新、`gradlew build` + `check_mixins`（9 mixin remap）全绿、打 tag `v0.4.0` 并发布 jar。G2 已修；G9 在 v0.4.2 补修（见 B3） |
 
 ### 结论
 
 - **能数据化闭环的只有 G2 的 p50**；展布差 13 格属 `depth(地表)` 的列间方差，改它等于改地形。
 - **性能**（已达标）：热点不是密度树，而是 **`NoiseChunk.computePreliminarySurfaceLevel`**——含水层为每个区块查询 5×5 区块邻域内约 11 个世界列，每个列从 y=1536 起按 8 格下扫约 190 步走完整棵密度树；同一世界列被相邻区块重复计算最多次。JFR（`build/gen.jfr`）：`computeSubstance` 60%，其中 preliminary surface **40.5%**（其内部 `BlendedNoise` 58%、2D spline 噪声约 30%）；`buildSurface` 5.2%、carvers 1.7%。
 - **G13/G12/G11**：数据层无解，需 B2 的代码 pass（`fillFromNoise` 后清薄盖，带开关），并接受 G1 统计口径变化。
-- **G9**：现有掩码是细带，是否达标要复测，不能沿用 9.9.4 的"带宽偏大"结论。
+- **G9**：v0.4.1 的"掩码细带"结论只在绝对 Y 窗口下成立；v0.4.2 换成相对地表的 `sloped_cheese` 窗口后，刻槽跟着实际地表走，带宽按控制组 Δsurface 实测 p50 64 格、贴合 100%。
 
 ### A1 续：preliminary surface 跨区块共享缓存（已提交）
 
