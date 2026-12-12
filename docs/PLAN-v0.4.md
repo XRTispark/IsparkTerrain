@@ -94,9 +94,9 @@
 | 0 基线 | ✅ | 9216 列（96×96@128，`--min-solid 8`）：p50 **-1** / p90 **425** / p99 **774** / max **1400**；薄壳 **797 = 8.65%**（v0.3 的 7.09% 是更早采样）；离线 **123.5 ms/列**（1137 s） |
 | R WRG | ✅ | `docs/REFERENCE-WILDS.md`：WRG 0.4.0 是自定义 `ChunkGenerator` + 2D 高度场 + 河流图，**ARR 许可证，不能搬运**；只采用"刻槽门控要相对地表"的思路 |
 | C 隐患 | ✅ 已提交 | `adapt_features.py` 默认面 `-228→0`（35 个覆盖逐字节一致）、`--check`、smoke 增补、`check_mixins.py`（7 个 mixin 全部 remap） |
-| A1 性能 | ❌ 否决 | 游戏内基线 **7.90 s/区块（30.9 ms/列）**；`sloped_cheese` 套 `cache_once` 后 **8.05 s/区块**，无收益，已回退。离线探针绕过 `NoiseChunk`，缓存类优化在探针里不可见 |
+| A1 性能 | ✅ 达标 | 同一 jar 用 `-Dissparkterrain.surface.cache=0` 做 A/B：出生点 `Done` **150.4 s → 118.8 s（-21.0%）**；72 区块 forceload（(2000,2000)–(2127,2143)）**304.8 s → 215.5 s（-29.3%，4.23 → 2.99 s/区块）**；缓存命中率 **90.2%**（604 989 / 65 731）。早先 `cache_once` 单独只有 -6.2%，服务端剖析后才定位到真正热点（见下） |
 | A2 G2 | 🟡 部分达标 | `deep_dark` 的 `depth` 带 `[0.42,0.84]→[0.215,0.84]`：`(顶端 − 地表)` p50 **-214**（目标 -221±25 ✓），p90 展布 **113**（目标 ≤100，超 13） |
-| B1/B2 | ⛔ 重新定位 | 薄壳不是刻槽造成的（刻槽对照只差 1 列；`-0.02×3` 只能挪零交叉约 4 格）。数据层无解，只剩"生成后清理 pass"或重写近地表密度两条路 |
+| B1/B2 | ✅ 已提交 | 薄壳不是刻槽造成的（刻槽对照只差 1 列；`-0.02×3` 只能挪零交叉约 4 格）。改用 `fillFromNoise` 之后的清理 pass（`ShellCleaner`，只清海平面以上、与底床断开 ≥8 格的薄段，可 `-Dissparkterrain.cleanShells=false` 关闭）：9216 列口径 gap≥8 浮空段 **0.02%**、G12 薄皮 **0.17%**；本轮 8000 列解码复核 **浮空段 0** |
 | B3 G9 | ⏸ 未动 | 需先用 `river_segment.py --auto-sites` 复测当前河带宽度 |
 | A4/A5 | ⏸ 未做 | — |
 | D 收尾 | ⏸ 未做 | ——不发布 0.4.0：性能与 G13/G12/G11/G9 未达标 |
@@ -104,7 +104,33 @@
 ### 结论
 
 - **能数据化闭环的只有 G2 的 p50**；展布差 13 格属 `depth(地表)` 的列间方差，改它等于改地形。
-- **性能**：本机游戏内基线 7.9 s/区块，缓存类改动实测为 0；要 ≥20% 必须先做服务端热点剖析（surface rule / carver / feature 三者未分离），不能再盲改密度树。
+- **性能**（已达标）：热点不是密度树，而是 **`NoiseChunk.computePreliminarySurfaceLevel`**——含水层为每个区块查询 5×5 区块邻域内约 11 个世界列，每个列从 y=1536 起按 8 格下扫约 190 步走完整棵密度树；同一世界列被相邻区块重复计算最多次。JFR（`build/gen.jfr`）：`computeSubstance` 60%，其中 preliminary surface **40.5%**（其内部 `BlendedNoise` 58%、2D spline 噪声约 30%）；`buildSurface` 5.2%、carvers 1.7%。
 - **G13/G12/G11**：数据层无解，需 B2 的代码 pass（`fillFromNoise` 后清薄盖，带开关），并接受 G1 统计口径变化。
 - **G9**：现有掩码是细带，是否达标要复测，不能沿用 9.9.4 的"带宽偏大"结论。
+
+### A1 续：preliminary surface 跨区块共享缓存（已提交）
+
+`NoiseChunkSurfaceCacheMixin` + `PreliminarySurfaceCache`：
+
+- `NoiseChunk.forChunk` 返回时，若 `blender == Blender.empty()`（没有与旧区块做密度混合）且容器高度 ≥1024，
+  给该 `NoiseChunk` 挂上按 `RandomState`（每维度一个）分组的 `ConcurrentHashMap<ColumnPos, Integer>`；
+- `preliminarySurfaceLevel(x, z)` HEAD 命中即返回（取消原方法），RETURN 时写入；未命中走原版计算，值完全相同；
+- 缓存值只由 (x, z, seed, settings) 决定，因此与"哪个区块来问"无关；有混合时自动退回原版路径，保证接缝不变；
+- 关掉即回原版：`-Dissparkterrain.surface.cache=0`；容量上限默认 262 144 列（约 12 MB），溢出整体清空；
+- 诊断：`-Dissparkterrain.surface.dump=<path>` 写出每次实算的 `x,z,value`。
+
+A/B（同一 jar，仅切换上面的开关；两个独立新世界，同一 forceload 命令）：
+
+| 口径 | 关缓存 | 开缓存 | 变化 |
+|---|---|---|---|
+| 出生点 `Done` | 150.4 s | 118.8 s | **-21.0%** |
+| 72 区块 forceload（125..132, 125..133） | 304.8 s（4.23 s/区块） | 215.5 s（2.99 s/区块） | **-29.3%** |
+| 单区块 forceload (31,31)（A1 提交时） | 78.0 s | 62.9 / 68.1 s | -13% ~ -19% |
+| 缓存命中率 | — | 90.2%（604 989 命中 / 65 731 实算） | — |
+
+**逐位一致性**：同 jar 两次生成的区块有 ~37% 在若干格上不同（原版区块生成对"生成顺序"敏感：边界洞穴/地物由后生成的区块写入），
+因此区域文件对比不能作为本改动的唯一判据。改为直接校验缓存假设：`-Dissparkterrain.surface.cache=0 -Dissparkterrain.surface.dump=...`
+在出生点记录 **153 113 次**实算，去重后 **18 642 列**，同列重复 **134 471 次**（87.8% 的查询是纯冗余），
+`(x,z)` 相同而值不同的冲突 **0** —— 即 preliminary surface 只由 (x,z,seed,settings) 决定，缓存值与原版逐位相同。
+离线 9216 列探针绕过 `NoiseChunk`，不受本改动影响。
 
