@@ -17,11 +17,12 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 | 性能（F1） | 服务端 JFR 定位到真正热点：含水层为每个区块扫描 5×5 区块邻域内的世界列（每列从 y=1536 下扫 ~190 步），同一列被相邻区块重复计算。改成按 `RandomState` 的 (x,z)→surface 共享缓存（有密度混合时自动禁用）：**出生点 150.4 s → 118.8 s（-21.0%）**、**72 区块 forceload 304.8 s → 215.5 s（-29.3%）**，命中率 90.2%。正确性实测：153 113 次实算 / 18 642 列，同列重复 134 471 次，值冲突 **0** |
 | 浮空薄壳（G13/G12） | 薄壳来自 `base_3d_noise` 自身悬垂，不是刻槽。新增 `ShellCleaner`：`fillFromNoise` 之后把海平面以上、与底床断开 ≥8 格的薄段清掉。9216 列口径 gap≥8 浮空段 **0.27% → 0.02%**、薄皮 **0.52% → 0.17%**；8000 列区域解码复核浮空段 **0 列** |
 | 内部水腔（G10/G11） | 同一次清理后，浮空"屋顶"下的水腔 0 列（0.00% ≤ 0.05%）；新口径浮空段 0.00%（≤2%） |
-| 兼容（A5） | `fabric.mod.json` 的 `suggests` 增加 `distanthorizons`/`voxy`；新增 [docs/COMPAT.md](docs/COMPAT.md)（DH/Voxy 未实机，本机无 GPU，已写明 2048 容器需要调的配置） |
-| 开关 | `-Dissparkterrain.surface.cache=0` 关缓存、`-Dissparkterrain.cleanShells=false` 关薄壳清理，均可退回原版行为 |
+| 兼容（A5） | `fabric.mod.json` 的 `suggests` 增加 `distanthorizons`/`voxy`/`physicsmod`；新增 [docs/COMPAT.md](docs/COMPAT.md)（DH/Voxy 未实机，本机无 GPU，已写明 2048 容器需要调的配置） |
+| 深暗层（G2） | 群系参数定不住 `deep_dark` 顶端（由 climate 竞争决定，实测 −528/展布 399）。新增 `BiomeDepthNormalizer`：`fillFromNoise` 之后按实心方块读出本地地表，把 `deep_dark` 带重锚到 `地表 − 221`。游戏内 338 区块 / 2304 个深暗列解码：`(顶端 − 地表)` **p50 −223、展布 3**（目标 −221±25 / ≤100） |
+| 开关 | `-Dissparkterrain.surface.cache=0` 关缓存、`-Dissparkterrain.cleanShells=false` 关薄壳清理、`-Dissparkterrain.normalizeDeepDark=false` 关深暗层归一，均可退回原版行为 |
 
-未达标项（已按计划写入文档）：**G2**（`deep_dark` 顶端实测 p50 −528 / 展布 399，只改群系参数无法定住）、
-**G9**（河带中位 24 格，60–120 的目标与 99.4% 群系贴合不可兼得）。详见 [docs/OPEN-GAPS.md](docs/OPEN-GAPS.md)。
+未达标项（已按计划写入文档）：**G9**（河带中位 16–24 格；放大到 60+ 会让"被刻列落在 river 群系"的比例从 100% 掉到 88%，两条判据实测互斥）。
+**G2** 已解决（见上表）。详见 [docs/OPEN-GAPS.md](docs/OPEN-GAPS.md)。
 
 ## v0.3.0 更新（2026-12）
 

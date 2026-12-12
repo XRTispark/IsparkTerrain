@@ -1244,17 +1244,21 @@ ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 192
 11. ✅ **G7 群系对齐 / G3 高度图 / G6 结构 Y / G8 瀑布 / T8 取数过滤**（9.10）。
 12. ✅ **游戏内确认 G6/G8**（9.10）：全新世界实测矿井 384..408、要塞 39..69、
     瀑布水柱 145..211；同时发现并修复恶地黏土带越界崩溃（G14）。
-13. ⛔ **G2**（v0.4 实测降级）：deep_dark 顶端实测 p50 **−528**、展布 **399**（`density_column.py --deep-dark`，726 列）。
-    只改 `deep_dark` 的 `depth` 带定不住 p50 与展布，继续压必须改地形密度（推翻 G1/G5）。见 OPEN-GAPS。
+13. ✅ **G2**（v0.4 已修）：群系参数定不住 deep_dark 顶端（726 列实测 p50 **−528**、展布 **399**，带下沿不生效）。
+    改为 `BiomeDepthNormalizer`：`fillFromNoise` 之后读实心方块得到本地地表，把该列 `deep_dark` 带重锚到
+    `地表 − 221`（水平分布仍是 multi_noise 原样，4 格量化）。游戏内 338 区块 / 2304 个深暗列解码：
+    `p10 −224 / p50 −223 / p90 −221，展布 3`。开关 `-Dissparkterrain.normalizeDeepDark=false`。
 14. ✅ **P3 性能**（v0.4）：热点不是密度树，而是 `NoiseChunk.computePreliminarySurfaceLevel`
     （每区块扫描 5×5 区块邻域的世界列，每列 ~190 步）。加跨区块共享缓存后出生点 -21.0%、
     72 区块 forceload -29.3%（A/B 同 jar）。**离线探针绕过 `NoiseChunk`，所以 123.5 ms/列不变**——
     以后判断性能只在服务端 `forceload` 口径下做 A/B，不要用探针。
 15. ✅ **G13/G12/G10/G11 薄壳/水腔**（v0.4）：`ShellCleaner` 在 `fillFromNoise` 后清海平面以上、
     与底床断开 ≥8 格的薄段；浮空段 0.27%→0.02%，8000 列解码复核 0。可 `-Dissparkterrain.cleanShells=false` 关闭。
-16. 🟡 **G9 河宽**：换到 `ridges` 掩码后河带中位 24 格（p90 64 / max 96），与 99.4% 群系贴合不可同时满足 60–120。
-17. 🟡 **A5 DH/Voxy**：`suggests` + `docs/COMPAT.md` 已交付；本机无 GPU，LOD 未实机。
-18. ⬜ **9.7 `depth` 相对地表化**：仍是 G2 的唯一出路，但需要先修正 `surface_pred` 的 527 格偏差。
+16. 🟡 **G9 河宽**：6 条线 × 6144 点实测：现参数中位 16–24 / 贴合 100%；放大到 ±0.08 + 掩码 0.072 后
+    中位 32 / 贴合 88.1%。逐档扫描没有一档同时满足"中位 ≥60、贴合 ≥99%"（唯一两全的 ±0.15 会让 river
+    群系宽 576 格、吞掉海岸与沼泽），两条判据互斥，见 OPEN-GAPS。
+17. 🟡 **A5 DH/Voxy/真实物理Pro**：`suggests` + `docs/COMPAT.md` 已交付；本机无 GPU，LOD 与物理效果未实机。
+18. ⬜ **9.7 `depth` 相对地表化**：G2 已用 biome pass 绕过；若要连地形密度也相对化，仍需先修正 `surface_pred` 的 527 格偏差。
 
 每次改地形数据务必重跑 7.1 对照 4.1；改结构与群系走 7.2。
 

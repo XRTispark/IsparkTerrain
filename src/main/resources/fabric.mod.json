@@ -37,6 +37,7 @@
   "suggests": {
     "modmenu": "*",
     "distanthorizons": "*",
-    "voxy": "*"
+    "voxy": "*",
+    "physicsmod": "*"
   }
 }
