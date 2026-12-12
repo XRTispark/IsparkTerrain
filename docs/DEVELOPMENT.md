@@ -527,6 +527,9 @@ python tools\expand_density.py --settings src\main\resources\data\minecraft\worl
 python tools\terrain_probe.py --settings build\ex.json --min-y -512 --height 2048 --grid 96 --spacing 128 --origin-x -6144 --origin-z -6144 --quiet
 ```
 
+**先确认 `build/ex.json` 是当前资源展开出来的**（`expand_density.py` 的产物不会自动跟着
+`src/main/resources` 走；2026-12 曾用它做过一次对账，exact 只有 17.4%，重展开后升到 42.4%）。
+
 对照 4.1 的基线。约 9 分钟。
 
 ### 7.2 游戏内（慢，只在必要时）
@@ -940,6 +943,27 @@ y≥-433 整段判空。这是 9.2 `depth` 绝对锚定的后果，`−0.06` 的
 代价是瀑布落差同步变小。
 
 ---
+
+### 9.9.2 游戏内验证（V1，2026-12-12）
+
+`gradlew runServer` + RCON，seed 12345、`generate-structures=false`、forceload 256 区块
+@ `(-3328,-4608)..(-3073,-4353)`（`forceload` 794 s、`save-all flush` 78 s，服务端 2048 容器
+下总耗时约 15 min）。
+
+1. **刻槽列确实积水**。`(-3200,-4480)`：岩面 146（gravel）、水 147..164（18 格深）；
+   `(-3272,-4400)`：岩面 93（gravel）、水 94..164（**70 格深**）。"台阶 + 底部水潭"成立。
+2. **内部空腔是水，不是空气**。同一列 36..21、-13..-33、-235..-243 全是 `minecraft:water`
+   ——aquifer 把密度 ≤0 的洞灌满。9.9.1 里"多层列"就是这个（G11），不是浮空石头。
+3. **刻出来的是宽水盆，不是窄河道**。33×33@8 的岩石面图里 `y<165` 的连续区域跨度 ≥200 格，
+   东侧直接接 210..250 高地；跨海平面的相邻列 145 条边、落差 p50 **71 格**。
+   G9（河宽 150–200）在游戏内确认。
+4. **离线 vs 游戏内对账**（同窗口 33×33@8）：exact 42.4%、within2 73.5%、within8 83.9%、p50 **0**；
+   离群全部是叶子被 `column_surface.py` 当成岩石（`jungle_leaves` 在 218，探针 95）+ 薄皮列。
+5. **取数坑**：196 列（12 个区块）在 forceload 完成后仍未落盘，工具直接跳过；
+   另外 `build/ex.json` 是 P1b 期的旧展开（对账 exact 只有 17.4%），
+   必须先按当前资源重新 `expand_density.py`。
+
+***
 
 ## 10. 接力路线（v0.2 状态）
 
