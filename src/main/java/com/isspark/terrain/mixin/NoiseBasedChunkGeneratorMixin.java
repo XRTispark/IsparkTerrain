@@ -1,6 +1,7 @@
 package com.isspark.terrain.mixin;
 
 import com.isspark.terrain.debug.GenProfile;
+import com.isspark.terrain.worldgen.BiomeDepthNormalizer;
 import com.isspark.terrain.worldgen.ShellCleaner;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -78,6 +79,9 @@ public abstract class NoiseBasedChunkGeneratorMixin {
                 GenProfile.addNoise(System.nanoTime() - started);
             }
             ChunkAccess out = clean ? ShellCleaner.clean(c, settings.seaLevel()) : c;
+            if (BiomeDepthNormalizer.enabled()) {
+                BiomeDepthNormalizer.normalize(out, settings.noiseSettings().minY());
+            }
             GenProfile.chunkDone();
             return out;
         }));
