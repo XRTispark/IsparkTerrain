@@ -4,12 +4,15 @@
     "coordinate": {
       "type": "minecraft:abs",
       "argument": {
-        "type": "minecraft:old_blended_noise",
-        "xz_scale": 0.01,
-        "y_scale": 0.001,
-        "xz_factor": 80.0,
-        "y_factor": 160.0,
-        "smear_scale_multiplier": 8.0
+        "type": "minecraft:cache_2d",
+        "argument": {
+          "type": "minecraft:old_blended_noise",
+          "xz_scale": 0.01,
+          "y_scale": 0.001,
+          "xz_factor": 80.0,
+          "y_factor": 160.0,
+          "smear_scale_multiplier": 8.0
+        }
       }
     },
     "points": [
@@ -19,12 +22,12 @@
         "value": 1.0
       },
       {
-        "location": 0.008,
+        "location": 0.006,
         "derivative": 0.0,
         "value": 1.0
       },
       {
-        "location": 0.02,
+        "location": 0.04,
         "derivative": 0.0,
         "value": 0.0
       }
