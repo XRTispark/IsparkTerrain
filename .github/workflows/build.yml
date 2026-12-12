@@ -18,6 +18,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Data-only checks first: they are seconds, and they name the exact broken
+      # file instead of failing later inside the remap. No probe classpath exists
+      # on a clean CI checkout, so the expansion check is skipped there.
+      - name: Smoke (json + tools)
+        run: python3 tools/smoke.py --skip-expand
+
       # The wrapper is committed without the executable bit; invoke it via sh.
       - name: Build
         run: sh gradlew build --no-daemon

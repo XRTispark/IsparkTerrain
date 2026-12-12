@@ -1,0 +1,35 @@
+name: release
+
+# Closes OPEN-GAPS E2: the v0.2 jar was published by hand with
+# `gh release create`. A tag now does it.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Smoke (json + tools)
+        run: python3 tools/smoke.py --skip-expand
+
+      - name: Build
+        run: sh gradlew build --no-daemon
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/libs/*.jar
+          generate_release_notes: true

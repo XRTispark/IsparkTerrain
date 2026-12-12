@@ -57,6 +57,27 @@ def neighbours(x, z, dx, dz):
     return ((x + dx, z), (x - dx, z), (x, z + dz), (x, z - dz))
 
 
+def cluster_width(cells, dx, dz, step):
+    """Narrow dimension of a cluster, in blocks (longest straight run each way)."""
+    run_x = 0
+    for (cx, cz) in cells:
+        if (cx - dx, cz) in cells:
+            continue
+        n = 1
+        while (cx + n * dx, cz) in cells:
+            n += 1
+        run_x = max(run_x, n)
+    run_z = 0
+    for (cx, cz) in cells:
+        if (cx, cz - dz) in cells:
+            continue
+        n = 1
+        while (cx, cz + n * dz) in cells:
+            n += 1
+        run_z = max(run_z, n)
+    return min(run_x, run_z) * step
+
+
 def components(keys, dx, dz):
     """4-connected components of a set of lattice keys."""
     seen, out = set(), []
@@ -84,6 +105,11 @@ def main() -> int:
     ap.add_argument("--min-y", type=int, default=-512)
     ap.add_argument("--spacing", type=int, default=None, help="infer from the grid when omitted")
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--auto-sites", type=int, default=0, metavar="N",
+                    help="print N candidate segment origins derived from the grid "
+                         "(the old hand-picked 4 points)")
+    ap.add_argument("--site-spacing", type=int, default=32,
+                    help="spacing used by the printed probe command (default 32)")
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
 
@@ -160,29 +186,50 @@ def main() -> int:
                       f"surface {c['top']:5d} -> {c['bottom']:5d}  jump {c['jump']}  carve {c['carve']}")
             if not wet_cliffs:
                 print("  (no wet cliff: none of the carve jumps crosses sea level in this segment)")
+
+            # G9: how wide is the band the carve actually cuts? Measured on the
+            # columns where |delta| >= 2, so it is the channel, not the coastline.
+            bands = [c for c in components({k for k in shared if abs(delta[k]) >= 2}, dx, dz)
+                     if len(c) >= 2]
+            band_w = [cluster_width(set(c), dx, dz, step) for c in bands]
+            if band_w:
+                print(f"carve width     : p50 {fmt(pct(band_w, 0.5))}  "
+                      f"p90 {fmt(pct(band_w, 0.9))}  max {fmt(max(band_w))}  "
+                      f"blocks ({len(bands)} bands)")
+
+        if a.auto_sites:
+            # Rivers are where the carve *created* water; ranking the whole grid by
+            # "surface < sea" is useless here because 92% of the world's columns
+            # already sit below sea level (G1), so most of that set is underground.
+            created = {k for k in shared if solid[k] < a.sea <= old[k]}
+            sites = []
+            for comp in components(created, dx, dz):
+                if len(comp) < 2:
+                    continue
+                cx = sum(c[0] for c in comp) // len(comp)
+                cz = sum(c[1] for c in comp) // len(comp)
+                sites.append((len(comp), cx, cz, min(solid[c] for c in comp)))
+            sites.sort(key=lambda s: -s[0])
+            kinds = ["inundated"] * len(sites)
+            # A narrow mask leaves few inundated clusters, so top the list up with
+            # the deepest carve bands; those are the waterfall channels.
+            for comp in sorted((c for c in bands if len(c) >= 2),
+                               key=lambda c: -max(abs(delta[k]) for k in c)):
+                if len(sites) >= a.auto_sites:
+                    break
+                cx = sum(c[0] for c in comp) // len(comp)
+                cz = sum(c[1] for c in comp) // len(comp)
+                if any(abs(cx - s[1]) <= 2 * step and abs(cz - s[2]) <= 2 * step for s in sites):
+                    continue
+                sites.append((len(comp), cx, cz, min(solid[c] for c in comp)))
+                kinds.append("carved")
+            report_sites(sites, a, "newly inundated / carved", kinds)
         return 0
 
     # ---- absolute mode (no control) ----------------------------------------
     widths = []
     for comp in components(set(wet), dx, dz):
-        cells = set(comp)
-        run_x = 0
-        for (cx, cz) in cells:
-            if (cx - dx, cz) in cells:
-                continue
-            n = 1
-            while (cx + n * dx, cz) in cells:
-                n += 1
-            run_x = max(run_x, n)
-        run_z = 0
-        for (cx, cz) in cells:
-            if (cx, cz - dz) in cells:
-                continue
-            n = 1
-            while (cx, cz + n * dz) in cells:
-                n += 1
-            run_z = max(run_z, n)
-        widths.append(min(run_x, run_z) * step)
+        widths.append(cluster_width(set(comp), dx, dz, step))
 
     depths = [a.sea - s for s in wet.values()]
     bank = []
@@ -224,6 +271,44 @@ def main() -> int:
         print(f"drop (blocks)   : p50 {fmt(pct(drops, 0.5))}  p90 {fmt(pct(drops, 0.9))}  "
               f"p99 {fmt(pct(drops, 0.99))}  max {fmt(max(drops))}  "
               f"(absolute terrain step; noisy in this world)")
+
+    if a.auto_sites:
+        # The 4 segments used by P1.7 were hand-picked from a change list, which
+        # made the acceptance numbers depend on those coordinates. Derive them
+        # instead: a water body that does not touch the window border is an
+        # enclosed pond/river, whereas the ocean always runs off the edge.
+        report_sites(enclosed_sites(wet, solid, xs, zs, dx, dz), a, "enclosed water")
+    return 0
+
+
+def enclosed_sites(wet, solid, xs, zs, dx, dz):
+    border = {k for k in wet if k[0] in (xs[0], xs[-1]) or k[1] in (zs[0], zs[-1])}
+    sites = []
+    for comp in components(set(wet), dx, dz):
+        cells = set(comp)
+        if cells & border or len(cells) < 3:
+            continue
+        cx = sum(c[0] for c in cells) // len(cells)
+        cz = sum(c[1] for c in cells) // len(cells)
+        sites.append((len(cells), cx, cz, min(solid[c] for c in cells)))
+    sites.sort(key=lambda s: -s[0])
+    return sites
+
+
+def report_sites(sites, a, label, kinds=None):
+    print()
+    print(f"auto sites      : {len(sites)} {label} clusters (>=2 columns, not touching the border)")
+    sp = a.site_spacing
+    half = 16 * sp  # a 33x33 window at this spacing is centred like this
+    for i, (n, cx, cz, low) in enumerate(sites[: a.auto_sites], 1):
+        ox = ((cx - half) // sp) * sp
+        oz = ((cz - half) // sp) * sp
+        kind = kinds[i - 1] if kinds else label.split(" / ")[0]
+        print(f"  {i}. {n:4d} cols  centre {cx},{cz}  depth {a.sea - low:3d}  "
+              f"[{kind}]  origin {ox},{oz}")
+        print(f"     python tools/terrain_probe.py --settings build/expanded.json "
+              f"--min-y {a.min_y} --height 2048 --grid 33 --spacing {sp} "
+              f"--origin-x {ox} --origin-z {oz} --quiet --csv-out build/seg{i}.csv")
     return 0
 
 

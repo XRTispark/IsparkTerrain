@@ -61,6 +61,11 @@ public class TerrainProbe {
         // world is often a floating crust (54% of columns are multi-layer); 0.02 skips those
         // and lands ~7 blocks below the true ground.
         double threshold = args.length > 8 ? Double.parseDouble(args[8]) : 0.0;
+        // Minimum thickness of the run that counts as ground. 0 keeps the legacy
+        // "topmost solid cell" reading; 8 skips floating crusts (a carved horizontal
+        // band leaves a thin lid over air) and reports the lid separately, so the
+        // two numbers in one CSV tell shell depth without a second probe run.
+        int minSolid = args.length > 9 ? Integer.parseInt(args[9]) : 0;
 
         JsonObject root;
         try (Reader r = Files.newBufferedReader(settingsPath, StandardCharsets.UTF_8)) {
@@ -91,12 +96,16 @@ public class TerrainProbe {
             settings, lookup.lookupOrThrow(Registries.NOISE), 12345L);
         DensityFunction fd = rs.router().finalDensity();
 
-        StringBuilder sb = new StringBuilder("x,z,surface\n");
+        StringBuilder sb = new StringBuilder("x,z,surface");
+        if (minSolid > 0) sb.append(",surface_min_solid");
+        sb.append('\n');
         long t0 = System.currentTimeMillis();
         for (int gz = 0; gz < grid; gz++) {
             for (int gx = 0; gx < grid; gx++) {
                 int x = originX + gx * spacing, z = originZ + gz * spacing;
                 int surface = minY - 1;
+                int surfaceMs = minY - 1;
+                int run = 0, runTop = -1;
                 for (int y = minY + height - 1; y >= minY; y--) {
                     final int bx = x, by = y, bz = z;
                     double d = fd.compute(new DensityFunction.FunctionContext() {
@@ -104,9 +113,21 @@ public class TerrainProbe {
                         public int blockY() { return by; }
                         public int blockZ() { return bz; }
                     });
-                    if (d > threshold) { surface = y; break; }
+                    if (d <= threshold) { run = 0; continue; }
+                    if (run == 0) {
+                        runTop = y;
+                        if (surface == minY - 1) surface = y;
+                    }
+                    run++;
+                    if (minSolid > 0 && run >= minSolid && surfaceMs == minY - 1) {
+                        surfaceMs = runTop;
+                        break;  // both readings settled; nothing below can change them
+                    }
+                    if (minSolid == 0) break;
                 }
-                sb.append(x).append(',').append(z).append(',').append(surface).append('\n');
+                sb.append(x).append(',').append(z).append(',').append(surface);
+                if (minSolid > 0) sb.append(',').append(surfaceMs);
+                sb.append('\n');
             }
         }
         Files.writeString(out, sb.toString());
@@ -142,6 +163,10 @@ def main() -> int:
     ap.add_argument("--threshold", type=float, default=0.0,
                     help="density above which a cell counts as solid (0 = topmost positive cell, "
                          "0.02 skips floating crusts)")
+    ap.add_argument("--min-solid", type=int, default=0,
+                    help="thickness a solid run must reach to count as ground; 0 = legacy "
+                         "topmost-solid reading, 8 skips floating crusts and adds a "
+                         "surface_min_solid column (shell depth, G12/G13)")
     args = ap.parse_args()
 
     root = pathlib.Path(__file__).resolve().parent.parent
@@ -161,7 +186,7 @@ def main() -> int:
         str(pathlib.Path(args.settings).resolve()),
         str(args.min_y), str(args.height), str(out_csv),
         str(args.grid), str(args.spacing),
-        str(args.origin_x), str(args.origin_z), str(args.threshold),
+        str(args.origin_x), str(args.origin_z), str(args.threshold), str(args.min_solid),
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
@@ -177,11 +202,18 @@ def main() -> int:
         shutil.copyfile(out_csv, dest)
 
     rows = []
+    shells: list[int] = []          # surface - surface_min_solid, per column
     for line in out_csv.read_text(encoding="utf-8").splitlines()[1:]:
         if not line.strip():
             continue
-        x, z, s = line.split(",")
+        parts = line.split(",")
+        x, z, s = parts[:3]
         rows.append((int(x), int(z), int(s)))
+        if args.min_solid > 0:
+            top = int(s)
+            ground = int(parts[3])
+            if ground > args.min_y - 1 and top > ground:
+                shells.append(top - ground)
 
     surfaces = sorted(r[2] for r in rows)
     # Everything below works from `rows`; the scratch compile dir can go.
@@ -201,6 +233,14 @@ def main() -> int:
         print(f"surface max     : {max(real)}")
         span = hi - lo
         print(f"ceiling used    : {(max(real) - lo) / span * 100:.1f}% of container height")
+
+        if args.min_solid > 0:
+            print(f"floating lid    : {len(shells)} columns ({len(shells)/max(1,len(real))*100:.2f}%) "
+                  f"with surface {args.min_solid}+ blocks above the top thick run")
+            if shells:
+                shells.sort()
+                print(f"  lid thickness : p50 {percentile(shells, 0.50):.0f}  "
+                      f"p90 {percentile(shells, 0.90):.0f}  max {max(shells)}")
 
         # Headroom / plateau check. The final_density router fades its output to
         # zero near the ceiling, so any peak that gets too close is chopped by

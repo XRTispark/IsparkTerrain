@@ -66,7 +66,9 @@ public class RouterFit {
             String line = br.readLine();
             while ((line = br.readLine()) != null) {
                 String[] p = line.split(",");
-                if (p.length < 3) continue;
+                // build/probe_map.csv is "x,z" (2 columns); the old `p.length < 3`
+                // skipped every row and the tool reported 0 rows.
+                if (p.length < 2) continue;
                 int x = Integer.parseInt(p[0].trim());
                 int z = Integer.parseInt(p[1].trim());
                 int surface = minY;
@@ -137,6 +139,15 @@ def main() -> int:
     args = ap.parse_args()
 
     cp = PROBE_CP.read_text(encoding="utf-8").strip()
+    settings = PROJECT / args.settings
+    if not settings.exists():
+        raise SystemExit(
+            f"missing {args.settings}; run: python tools/expand_density.py "
+            f"--settings src/main/resources/data/minecraft/worldgen/noise_settings/overworld.json "
+            f"--out {args.settings}")
+    cols = PROJECT / "build" / "probe_map.csv"
+    if not cols.exists():
+        raise SystemExit(f"missing {cols.relative_to(PROJECT)}; write \"x,z\" sample points first")
     workdir = pathlib.Path(tempfile.mkdtemp(prefix="routerfit_", dir=_javaenv.scratch_dir()))
     jf = workdir / "RouterFit.java"
     jf.write_text(SRC, encoding="utf-8")

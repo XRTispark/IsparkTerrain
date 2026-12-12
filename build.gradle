@@ -64,6 +64,11 @@ tasks.register("printProbeClasspath") {
     def outFile = layout.buildDirectory.file("probe-cp.txt")
     def cp = sourceSets.main.runtimeClasspath
     outputs.file(outFile)
+    // The file is a snapshot of the *current* Gradle cache layout. Declaring it
+    // as an up-to-date-checked output left a stale path list behind whenever the
+    // cache moved (e.g. GRADLE_USER_HOME switched to the project-local .gradle),
+    // so the probe then failed with `Codec not found`. Always rewrite it.
+    outputs.upToDateWhen { false }
     doLast {
         def f = outFile.get().asFile
         f.parentFile.mkdirs()
