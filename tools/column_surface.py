@@ -34,7 +34,24 @@ SKIP = {
     "minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern",
     "minecraft:large_fern", "minecraft:dead_bush", "minecraft:seagrass",
     "minecraft:tall_seagrass", "minecraft:kelp", "minecraft:kelp_plant",
+    "minecraft:vine", "minecraft:mangrove_roots", "minecraft:hanging_roots",
+    "minecraft:bamboo", "minecraft:cactus", "minecraft:sugar_cane",
+    "minecraft:cocoa", "minecraft:lily_pad", "minecraft:glow_lichen",
 }
+
+# Tree parts carry their wood/leaf name per species ("jungle_leaves",
+# "spruce_log", "crimson_stem"...). Reading a canopy as rock was the main
+# outlier in the 9.9.2 in-game reconciliation (jungle_leaves at y=218), so match
+# by suffix instead of listing every species.
+VEGETATION_SUFFIX = (
+    "_leaves", "_log", "_wood", "_stem", "_hyphae", "_wart_block",
+)
+
+
+def is_terrain_block(name: str | None) -> bool:
+    if name is None or name in SKIP:
+        return False
+    return not name.endswith(VEGETATION_SUFFIX)
 
 
 def _unpack(indices: list[int], bits: int, count: int) -> list[int]:
@@ -69,7 +86,7 @@ def column_top(nbt: dict, lx: int, lz: int) -> int | None:
         names = [p.get("Name") for p in palette]
         if len(palette) == 1:
             # Single-palette section: every cell is this block.
-            if names[0] in SKIP:
+            if not is_terrain_block(names[0]):
                 continue
             best = base_y + 15
             continue
@@ -84,7 +101,7 @@ def column_top(nbt: dict, lx: int, lz: int) -> int | None:
             if idx >= len(cells):
                 continue
             name = names[cells[idx]] if cells[idx] < len(names) else None
-            if name not in SKIP:
+            if is_terrain_block(name):
                 y = base_y + ly
                 if best is None or y > best:
                     best = y
@@ -115,6 +132,7 @@ def main() -> int:
             chunks[(cx & 31, cz & 31)] = nbt
 
     rows: list[tuple[int, int, int]] = []
+    missing = 0
     for gx in range(args.grid):
         for gz in range(args.grid):
             x = args.origin_x + gx * args.spacing
@@ -122,9 +140,11 @@ def main() -> int:
             cx, cz = x >> 4, z >> 4
             nbt = chunks.get((cx & 31, cz & 31))
             if nbt is None:
+                missing += 1
                 continue
             # Guard against a chunk from a different region sharing the same index.
             if int(nbt.get("xPos", cx)) != cx or int(nbt.get("zPos", cz)) != cz:
+                missing += 1
                 continue
             top = column_top(nbt, x & 15, z & 15)
             if top is not None:
@@ -139,7 +159,9 @@ def main() -> int:
     def pct(p: float) -> int:
         return heights[min(len(heights) - 1, int(len(heights) * p))]
 
-    print(f"columns {len(rows)}")
+    expected = args.grid * args.grid
+    print(f"columns {len(rows)} / {expected}"
+          + (f"  (missing {missing} chunks not on disk)" if missing else "  (all present)"))
     print(f"surface min {heights[0]} p50 {pct(0.5)} p90 {pct(0.9)} "
           f"p99 {pct(0.99)} max {heights[-1]}")
 
