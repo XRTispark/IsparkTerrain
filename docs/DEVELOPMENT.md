@@ -868,9 +868,12 @@ final_density        = min(river_carve, overworld/caves/noodle)
 5. ✅ **地物/矿石高度适配**（9.8）：`adapt_features.py` + 35 个 `placed_feature` 覆盖。
 6. ✅ **河流刻槽**（9.9）：`issparkterrain/river_{base,mask,height_window,carve}`；
    横向"高度闸门"实测不可行，改成 y 窗口 + 有界减法，9216 列分布零漂移。
-7. ⬜ **地形精修**（9.3/9.4）：默认不做，需要单独批准并重新拟合，改坏难回滚。
+7. ⬜ **河流收尾（P1.7，已规划未批准）**：先补高分辨率河段度量（`tools/river_segment.py`），
+   再调岸坡/河宽、压河深上限、同步 `initial_density_without_jaggedness`；
+   **不动高度分布**，计划见 `future-development-plan.md` P1.7。
+8. ⬜ **地形精修**（9.3/9.4）：默认不做，需要单独批准并重新拟合，改坏难回滚。
    河流真正落回海平面要靠这一步（见 9.9 残留限制）。
-8. ⬜ **`depth` 相对地表化**（9.7）：实验文件已在仓库但未接入，需先解决 `surface_pred` 的 527 格偏差。
+9. ⬜ **`depth` 相对地表化**（9.7）：实验文件已在仓库但未接入，需先解决 `surface_pred` 的 527 格偏差。
 
 每次改地形数据务必重跑 7.1 对照 4.1；改结构与群系走 7.2。
 
