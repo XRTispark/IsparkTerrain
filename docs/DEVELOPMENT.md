@@ -156,29 +156,33 @@ archives_base_name=issparkterrain
 
 ---
 
-## 3. 数据层：23 个 JSON
+## 3. 数据层（JSON）
 
 ```
 data/minecraft/
 ├── dimension/overworld.json             78 KB   134 条内联 multi_noise 生物群系
 ├── dimension_type/overworld.json         571 B  min_y/height/logical_height
 └── worldgen/
-    ├── noise_settings/overworld.json    112 KB  noise_router / surface_rule / sea_level
-    ├── structure/
-    │   ├── ancient_city.json            1.1 KB start_height 改 above_bottom（无 heightmap 投影）
-    │   └── trial_chambers.json          4.2 KB 同上
+    ├── noise_settings/overworld.json     ~112 KB noise_router / surface_rule / sea_level
+    ├── structure/                               ancient_city / trial_chambers（above_bottom）
+    ├── placed_feature/                          35 个矿石/地下地物（v0.3 按地表 p50=0 重锚）
     └── density_function/
         ├── shift_x.json, shift_z.json
-        ├── issparkterrain/{biome_continents, surface_pred, climate_depth}.json   **实验，未接入**
+        ├── issparkterrain/                      river_* 刻槽链 + biome_continents/climate_depth/surface_pred
         ├── overworld/{base_3d_noise, continents, depth, erosion, ridges}.json
         ├── overworld/caves/{entrances, noodle, spaghetti_2d}.json
         └── overworld_amplified/{depth, factor, jaggedness, offset, sloped_cheese}.json
+
+data/issparkterrain/worldgen/
+├── configured_feature/waterfall.json          自定义瀑布（G8）
+└── placed_feature/waterfall.json              count 6 + height_range 150..180
 ```
 
-**目录里始终是 15 个 density_function 文件**（2 根级 + 5 overworld + 3 caves + 5 amplified）。
+**`minecraft/` 下必须齐的 density_function 仍是 15 个**（2 根级 + 5 overworld + 3 caves + 5 amplified）。
 少一个就会让原版引用落到 vanilla 数据上（静默，不报错）。
-`issparkterrain/` 下 3 个文件是**额外**的实验函数，不被 `noise_router` 引用，
-所以不影响当前基线；删除它们也不会改变地形。
+`issparkterrain/` 下是**额外**函数（刻槽链 + 3 个实验函数），
+其中刻槽链被 `noise_router` 引用；`biome_continents/climate_depth/surface_pred` 仍未被引用，
+删除它们不会改变地形。v0.3 删除了不再被引用的 `river_base_initial.json`。
 
 ### 3.1 容器参数（三处必须一致）
 
@@ -213,11 +217,13 @@ vein_toggle, vein_ridged, vein_gap
 
 **没有 `density`，没有 `weight`**（那是 1.18 之前的残留概念，凭记忆写会直接崩）。
 `continents/erosion/ridges/depth` 在本工程里是**字符串引用**（`"minecraft:overworld/…"`），
-不是内联对象；`initial_density_without_jaggedness` 与 `final_density` 是内联大树。
+不是内联对象；`final_density` 是内联大树。v0.3 起
+`initial_density_without_jaggedness` 也改成字符串引用 `minecraft:issparkterrain/river_carve`
+（原解析近似在 2048 容器下差 490 格，见 9.10 / G3）。
 
 ### 3.3 三个决定地形的机制
 
-#### (a) 分位数映射 —— `overworld_amplified/depth.json`（161660 B）
+#### (a) 分位数映射 —— `overworld_amplified/depth.json`（1.9 KB，v0.3 起）
 
 **这是本项目最核心的一处改动，也是唯一"不是简单缩放"的地方。**
 
@@ -234,32 +240,40 @@ y = min_y + (1.5 + offset) × height / 3
 {"type": "minecraft:add",
  "argument1": {"type":"minecraft:y_clamped_gradient","from_y":-512,"from_value":1.5,"to_y":1536,"to_value":-1.5},
  "argument2": {"type": "minecraft:clamp",
-               "min": -1.5, "max": 0.822,
+               "min": -1.5, "max": 0.810,
                "input": {"type":"minecraft:spline",
-                         "coordinate": <原版 offset 那棵巨型 spline 树>,
+                         "coordinate": "minecraft:overworld_amplified/offset",
                          "points": [ …10 个节点… ]}}}
 ```
+
+（v0.2 里 `coordinate` 内联了整棵 offset 树，文件 161 KB；v0.3 起改为字符串引用，
+本地 `overworld_amplified/offset.json` 就是原版 amplified 的 offset，功能等价。）
 
 `spline` 是**单调映射 → 分位数守恒**，所以节点值就是答案，不需要反复扫参。
 10 个节点（`location` = offset 值，`value` = 输出 offset）：
 
 | location | value | derivative |
 |---|---|---|
-| -1.00635 | -1.56006 | 0 |
-| -0.68408 | -1.55996 | 0.3643 |
-| -0.62695 | -1.42184 | 1.7100 |
-| -0.51562 | -1.27189 | 0.5428 |
-| -0.12744 | -1.15072 | 0.4423 |
-| 0.26074 | -0.92854 | 0.7127 |
-| 0.70459 | -0.55775 | 1.2037 |
-| 1.41797 | 0.46438 | 1.9373 |
-| 1.45020 | 0.88669 | 6.0076 |
-| 1.48828 | 0.88679 | 0 |
+| -1.43994 | -2.55322 | 0 |
+| -1.40332 | -2.55312 | 0.3018 |
+| -1.37549 | -2.53377 | 5.4974 |
+| -1.31836 | -2.08605 | 3.4653 |
+| -1.08398 | -1.52361 | 1.5337 |
+| -0.75146 | -1.21658 | 1.1747 |
+| -0.58740 | -0.94025 | 0.5829 |
+| 0.19607 | -0.66428 | 0.6802 |
+| 0.38232 | -0.28068 | 0.6654 |
+| 1.40332 | 0.13904 | 0 |
 
-目标是（分位数 → 容器高度比例）：`p50=14.0% / p90=31.5% / p99=59.5% / max=77.4%`。
+⚠️ `value` 低于 -1.5 或高于 0.810 的部分会被外层 `clamp` 截掉，所以前四个节点
+在成品里是"饱和段"（不要把 -2.55 当成实际 offset 读）。
 
-⚠️ **改这里要重新拟合，不要手改节点值**——节点值是在 offset 空间经过一轮线性残差校正收敛出来的，
-手改会破坏单调性和剖面。用 `tools/fit_quantile.py`（见 6.2）。
+目标是（分位数 → 容器高度比例）：
+- **v0.2（Wilds 参考）**：`p50=14.0% / p90=31.5% / p99=59.5% / max=77.4%`
+- **v0.3（G1 中度抬升）**：`p50=28.0% / p90=47.0% / p99=62.0% / max=77.0%`
+
+档位在 `tools/fit_quantile.py` 的 `PROFILES` 里，`--target wilds|g1` 选择；
+两档都可复现，不要手改节点值。9.10 有 G1 的实测结果与代价。
 
 #### (b) 熔岩线重锚 —— `NoiseBasedChunkGeneratorMixin`
 
@@ -694,11 +708,17 @@ y=0/165/400 的地表与空中——洞穴带必须严格为正。
 
 ### 9.3 顶部 fade 与 base_3d_noise 尾部
 
+> **v0.3.0 结论**：G1 后 max=1400、顶部 32 格 0 列，fade 起点 1451 从未被触发，
+> 不需要改。见 9.10(f) 与 OPEN-GAPS G4。
+
 `final_density` 的 fade foot = 1451，当前 max 1470 已进入 fade 带（只削掉 2/9216 列，可接受）。
 若要更高的山，必须同时下调 fade foot 或改 `base_3d_noise` 尾部——注意 fade 是保护机制，
 去掉后峰顶会直接撞 1535 天花板变成平坦切面。
 
 ### 9.4 `overworld_amplified/{factor, offset}` 未重调
+
+> **v0.3.0 结论**：G1 前后坡度剖面基本不变（p90 1.555→1.453、>45° 17.0%→17.1%），
+> 重调只会破坏现状，实测无需改。见 9.10(f) 与 OPEN-GAPS G5。
 
 这两个文件（35 KB / 61 KB）是**原版巨型嵌套 spline**，控制大陆尺度分布与
 `depth` 的 spline 坐标来源。当前只改了 `depth` 的输出映射，没有动这两棵树的输入尺度。
@@ -1069,22 +1089,116 @@ y≥-433 整段判空。这是 9.2 `depth` 绝对锚定的后果，`−0.06` 的
 
 ***
 
-## 10. 接力路线（v0.2 状态）
+### 9.10 v0.3.0：G1 高度抬升 + 结构/瀑布/群系对齐（2026-12-12）
+
+用户批准"中度抬升"后一次性处理 G1/G3/G4/G5/G6/G7/G8/G9/T5/T8。核心数字全部为
+9216 列（96×96@128，origin -6144,-6144）实测。
+
+#### (a) G1 高度分布
+
+`tools/fit_quantile.py` 新增 `--target g1` 档位（`PROFILES`），走原来的两轮分位数校正：
+
+| 指标 | v0.2 基线 | v0.3（G1） | 目标 |
+|---|---|---|---|
+| p50 | -228 | **-1** | +61 |
+| p90 | 111 | **425** | 451 |
+| p99 | 646 | **774** | 758 |
+| max | 1470 | **1400** | ≤1065 预测 + base_3d_noise |
+| 陆地（>165） | 7.6% | **24.2%** | ~35–40% |
+| `-103..102` 带 | — | **41%** | — |
+| `<-400` | 20.6% | **0.1%** | — |
+| `0..300` | 11.1% | **27.9%** | — |
+
+p50 落在 -1 是因为基线有 11.8% 的列读数恰为 -1（夹心列，见 9.9.4）；
+剔除这些列后中位数是 **+2**。陆地只到 24%（而不是估的 35–40%）：
+地表不是 offset 的纯函数，`base_3d_noise` 与 `sloped_cheese` 的项让分位数映射
+只能搬中位数、不能压缩形状；这一点在 9.7 已经用 R²=0.839 记录过。
+
+35 个 `placed_feature` 用 `--surface 0` 重锚（`k=(0+512)/127=4.03`，原 -228/2.236），
+矿石现在铺满 -512..约 1300 的地下体积。
+
+#### (b) G7 河流群系对齐
+
+`river_mask` 从独立的 `old_blended_noise` 换成
+`spline(|overworld/ridges|) × range_choice(overworld/continents>=-0.2)`——
+这正是 `river`/`frozen_river` 的 weirdness(-0.02..0.02) 与 continentalness(-0.2..1) 参数。
+与 G1 后对比：99.4% 列不变、`|Δ|≤49`、坡度/极值不动；y=165 处 river 群系 528 列（5.7%）；
+旧掩码产生的 22 列"非 river 群系的水"被移除、新增 5 列群系内水。
+
+#### (c) G3 `initial_density_without_jaggedness`
+
+原值是 vanilla 的解析近似，在 2048 容器里与 final 差 **490 格**
+（`(-3584,-4608)`：initial 顶面 -247、final 243），所有 `WORLD_SURFACE_WG`
+查询都不可信。改成直接引用 `minecraft:issparkterrain/river_carve`
+（= final 去掉 noodle 洞穴项）后，4 个抽样列 initial/final 顶面逐格一致
+（243/243、-1/-1、-164/-164、-1/-1）；`final_density` 576 列 100% 未变。
+代价是高度图查询要算一遍基础密度，但只影响结构/地物定位，不进每方块路径。
+
+#### (d) G6 矿井/要塞 Y
+
+- `StructureYAnchorMixin`（`MineshaftStructure` + `StrongholdStructure`）在
+  `findGenerationPoint` HEAD 量 `WORLD_SURFACE_WG`，矿井取地表下 40、要塞取地表下 96，
+  存线程本地；RETURN 清除。
+- `MineshaftYConstantMixin` `@ModifyConstant(intValue=50)`、
+  `StrongholdYConstantMixin` `@ModifyConstant(intValue=64)`（`StrongholdPieces$StairsDown`）
+  在命中时替换，未命中回落原常量。
+- 注解已在 `remapJar` 后重映射为 intermediary（`method_38676` 等），生产 jar 可用。
+
+#### (e) G8 连续水柱
+
+`issparkterrain:waterfall`：水线附近（`sea-64 <= top <= sea-1`）的低柱，
+四邻找高于 `sea+4`、落差 ≤48 的崖顶，用源头水填 `sea..崖顶-1` 的空气；
+只替换空气。经 `BiomeModifications.addFeature(..., TOP_LAYER_MODIFICATION, ...)`
+挂到主世界所有群系，不覆盖 134 个群系 JSON。
+
+#### (f) G2/G4/G5（实测后维持/关闭）
+
+- G2：deep_dark 顶端 **-460 → -360**（目标 -221），洞穴带整体上移；根因未变，维持 P2 结论。
+- G4：max 1400 < fade 起点 1451，顶部 32 格 0 列、headroom 135 → fade 不生效，不改。
+- G5：坡度 p50 0.211→0.266、p90 1.555→1.453、p99 3.29→3.50、max 8.13→7.76、
+  >45° 17.0%→17.1% → 陡度剖面保持，不重调。
+
+#### (g) T5/T8
+
+- `perf_probe.py --variant carve|noodle`：min 66.6 / carve 61.1 / noodle 13.9 ms 每列
+  → 92% 在基础地形树，不改数据没有安全收益。
+- `column_surface.py` 过滤树叶/原木/藤根，并打印 `columns N/expected` 与缺失区块数。
+
+#### 验收表（v0.3.0）
+
+| 判据 | 结果 |
+|---|---|
+| 9216 列无地形列 | 0 |
+| p50 / p90 / p99 / max | -1 / 425 / 774 / 1400 |
+| 顶部 32 格 | 0 列 |
+| 陡坡 >45° | 17.1% |
+| 与 G1 前逐列对比 | p50 Δ -243（预期内的整体抬升） |
+| G7 vs G1 | 99.4% 列逐位不变，`|Δ|max` 49 |
+| G3 initial vs final | 抽样 4 列逐格一致，final 576 列 100% 不变 |
+
+***
+
+## 10. 接力路线（v0.3 状态）
 
 1. ✅ **跑通构建与离线探针**：`printProbeClasspath` → `expand_density.py` → `terrain_probe.py`，
    4.1 基线可复现（min -471 / p50 -228 / p90 111 / p99 646 / max 1470）。
 2. ✅ **补 LICENSE**（MIT）。
 3. ✅ **结构适配**（9.1）：`adapt_structures.py` + 两个覆盖文件，已在游戏内验证。
 4. ✅ **生物群系适配**（9.2）：三组 depth 带按地下厚度比例重标定，残留限制见该节。
-5. ✅ **地物/矿石高度适配**（9.8）：`adapt_features.py` + 35 个 `placed_feature` 覆盖。
+5. ✅ **地物/矿石高度适配**（9.8）：`adapt_features.py` + 35 个 `placed_feature` 覆盖；
+   v0.3 按 G1 后的地表 p50=0 重锚（9.10）。
 6. ✅ **河流刻槽**（9.9）：`issparkterrain/river_{base,mask,height_window,carve}`；
    横向"高度闸门"实测不可行，改成 y 窗口 + 有界减法，9216 列分布零漂移。
 7. ✅ **河流收尾（P1.7）**：`tools/river_segment.py`（带 `--control` 对照口径）、
-   掩码/窗口/三档台阶调参、`initial_density_without_jaggedness` 同步；9216 列四层判据全过，
-   见 9.9.1。剩下的风险是"高地水平空腔"，未验证。
-8. ⬜ **地形精修**（9.3/9.4）：默认不做，需要单独批准并重新拟合，改坏难回滚。
-   河流真正落回海平面要靠这一步（见 9.9 残留限制）。
+   掩码/窗口/三档台阶调参；9216 列四层判据全过，见 9.9.1。
+8. ✅ **地形精修**（9.3/9.4 → G1/G4/G5）：改用 `--target g1` 档位重拟合，见 9.10；
+   fade 实测不生效、坡度剖面保持，无需再动 amplified。
 9. ⬜ **`depth` 相对地表化**（9.7）：实验文件已在仓库但未接入，需先解决 `surface_pred` 的 527 格偏差。
+10. ✅ **G1 高度抬升**（9.10）：p50 -228→-1、陆地 7.6%→24.2%。
+11. ✅ **G7 群系对齐 / G3 高度图 / G6 结构 Y / G8 瀑布 / T8 取数过滤**（9.10）。
+12. ⬜ **游戏内确认 G6/G8**：Mixin 已重映射、瀑布 JSON 已加载，但还没在真实存档里看过。
+13. ⬜ **G2**：deep_dark 顶端 -360，离目标 -221 还差 139，方法未变（单场 R²≤0.28）。
+14. ⬜ **P3 性能**：热点已定位（基础地形树 92%），`size_horizontal` 已判死。
 
 每次改地形数据务必重跑 7.1 对照 4.1；改结构与群系走 7.2。
 

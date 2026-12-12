@@ -242,27 +242,30 @@ ddd9b08 docs: add combine.md recording the v0.2.0 x local WIP merge decisions an
 
 ## 8. 融合后仍然开放的事
 
-> **2026-12-12 收口**：地物/矿石适配（§9.8）、河流刻槽与 P1.7 复验（§9.9/§9.9.4）、
-> 工具链修复（`router_fit` 0 行、探针 classpath、`smoke.py`、`perf_probe.py`）均已完成，
-> 证据在 [OPEN-GAPS](docs/OPEN-GAPS.md)。下面只留三件**还没做**的。
+> **2026-12-12 v0.3.0 收口**：G1 高度抬升、G7 群系对齐、G8 瀑布、G6 结构 Y、G3 高度图、
+> G4/G5 实测、T5 分段、T8 取数过滤全部完成，证据在 [DEVELOPMENT §9.10](docs/DEVELOPMENT.md)
+> 与 [OPEN-GAPS](docs/OPEN-GAPS.md)。下面只留**还没做**的。
 
-1. **`depth` 相对地表化**（[DEVELOPMENT §9.7](docs/DEVELOPMENT.md)）。
+1. **游戏内确认 G6/G8**：三个结构 Mixin 的注解已重映射（`method_38676` 等），瀑布
+   configured/placed feature 已随 jar 加载，但还没在真实存档里跑过。
+   下一步：`runServer` + forceload，检查 `mixin apply failed`、矿井/要塞 Y、崖壁水柱。
+
+2. **`depth` 相对地表化**（[DEVELOPMENT §9.7](docs/DEVELOPMENT.md)）。
    实验文件 `issparkterrain/{biome_continents,surface_pred,climate_depth}.json` 在库但未接入。
-   `router_fit.py` 的 0 行 bug 已修（根因是采样表只有 `x,z` 两列，Java 侧按 `<3` 跳过了全部行），
-   现在能出数：`r(surface, depth) = 0.84` 是所有单场里最高的，但 P2 已判定**单场不够**
-   （残差 p90 ≈290 格 vs 门槛 48），所以 `depth` 继续绝对锚定，这条线要重启得先找到多场组合。
+   `router_fit.py` 的 0 行 bug 已修，`r(surface, depth) = 0.84` 是所有单场里最高的，
+   但 P2 已判定**单场不够**（残差 p90 ≈290 格 vs 门槛 48），所以 `depth` 继续绝对锚定；
+   G1 已把 deep_dark 顶端从 -460 抬到 -360，离目标 -221 还差 139。
 
-2. **`mineshaft` 的 Y** 硬编码在代码里（`new BlockPos(..., 50, ...)`），数据层改不了，
-   当前接受它待在深部。要修需 Mixin。
-
-3. **性能**：基线已量化——`expand` 0.12 s、探针 637.6 s / 9216 列（**69.2 ms/列**、峰值 480 MB），
-   见 [DEVELOPMENT §9.5](docs/DEVELOPMENT.md)。`size_horizontal` 试过并回退（§9.9.3），
-   剩下的只有"按分支分段计时"，不改地形外观。
+3. **性能**：G7 实测 58.8 ms/列（9216 列 541 s、峰值 463 MB）。
+   `perf_probe --variant` 分段：`river_carve` 61.1、洞穴 13.9、`min` 66.6 ms/列
+   → **92% 在基础地形树**（vanilla 的 `range_choice(sloped_cheese)` 会二次求值）。
+   `size_horizontal` 试过并回退（§9.9.3）；再往下只能重构 vanilla 密度树，风险大于收益。
 
 ---
 
 ## 附：本次改动没有触及的东西
 
-容器参数（`min_y -512` / `height 2048` / `sea_level 165`）、`final_density` 的顶部 fade（foot 1451）、
-`overworld_amplified/{factor, offset}` 的输入尺度、以及唯一的 Java 逻辑代码
-`NoiseBasedChunkGeneratorMixin`（熔岩线重锚 `min_y + 10`）——全部保持融合前状态。
+容器参数（`min_y -512` / `height 2048` / `sea_level 165`）、`overworld_amplified/{factor, offset}`
+的输入尺度、`NoiseBasedChunkGeneratorMixin`（熔岩线重锚 `min_y + 10`）——保持融合前状态。
+顶部 fade 仍是 foot 1451，但 G1 后 max=1400、顶部 32 格 0 列，实测不生效。
+唯一的 Java 逻辑新增是 G6 的三个结构 Mixin 与 G8 的 `WaterfallFeature`。

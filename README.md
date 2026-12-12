@@ -8,6 +8,22 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 > 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
 > 本 README 面向使用者。
 
+## v0.3.0 更新（2026-12）
+
+这一版把"地表几乎全在地下"这个最大的观感问题处理掉了，并补齐结构定位与瀑布。
+
+| 项 | 内容 |
+|---|---|
+| 高度（G1） | `depth` 按新档位 `--target g1` 重拟合：p50 **-228 → -1**、p90 111→425、p99 646→774、max 1470→1400；`-103..102` 带占 41%，陆地（>165）7.6%→**24.2%**，`<-400` 从 20.6% 降到 0.1% |
+| 地物 | 35 个 `placed_feature` 按地表 p50=0 重锚（`k=4.03`），矿石铺满地下体积 |
+| 结构（G6） | 矿井/要塞 Y 由 Mixin 改成"本地地表下 40 / 96 格"（原版硬编码 50 / 64） |
+| 高度图（G3） | `initial_density_without_jaggedness` 改为直接引用 `river_carve`：`WORLD_SURFACE_WG` 与真实地形逐格一致（原差 490 格） |
+| 河流（G7） | 刻槽掩码改用与 `river` 群系同源的 `|weirdness|` + `continentalness`，被刻的列必然落在 river 群系内 |
+| 瀑布（G8） | 新增 `issparkterrain:waterfall`：崖壁上有连续水柱，不再是"干台阶 + 水潭" |
+| 工具 | `fit_quantile --target g1`、`perf_probe --variant`、`column_surface` 过滤植被并核对列数 |
+
+完整证据与验收表见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 9.10。
+
 ## v0.2 更新（2026-12）
 
 **改动**
@@ -23,7 +39,7 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 
 **产物变更**
 
-- `build/libs/issparkterrain-0.2.0.jar` 新增 `data/minecraft/worldgen/structure/{ancient_city,trial_chambers}.json`
+- `build/libs/issparkterrain-0.3.0.jar` 新增 `data/minecraft/worldgen/structure/{ancient_city,trial_chambers}.json`
   与 `LICENSE_issparkterrain`；jar 内共 21 个世界生成 JSON，其中 **18 个接入**、
   3 个是**未接入**的实验密度函数（见下）。
 - 容器、海平面、密度函数与全量基线**未变**（结构/群系改动不参与 `final_density` 采样）。
@@ -51,7 +67,7 @@ Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**20
 
 ```bash
 export JAVA_HOME=/path/to/jdk-21
-sh gradlew build          # 产物：build/libs/issparkterrain-0.2.0.jar
+sh gradlew build          # 产物：build/libs/issparkterrain-0.3.0.jar
 ```
 
 Windows 若 `toolchain\` 为空，也可以直接用 Minecraft 自带的运行时：
@@ -62,7 +78,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 ```
 
 ```powershell
-.\gradlew.bat build          # 产物：build\libs\issparkterrain-0.2.0.jar
+.\gradlew.bat build          # 产物：build\libs\issparkterrain-0.3.0.jar
 .\gradlew.bat runClient      # 本地测试
 .\gradlew.bat runServer      # 服务端测试（需 run/eula.txt）
 ```
@@ -128,8 +144,9 @@ Minecraft 硬约束：`min_y + height ≤ 2032`，`height ∈ [16, 4064]`。
 | 特征波长 λ | 88–208 格 | **80–160 格** |
 | 最高点 | 77.4% | 71.8%（薄尾部 2 列越顶，被顶部 fade 兜住） |
 
-实测剖面（种子 12345，96×96 网格 @128 格，9216 列，
-`min_y=-512 height=2048`）：`p50 -228 / p90 111 / p99 646 / max 1470`。
+实测剖面（种子 12345，96×96 网格 @128 格，9216 列，`min_y=-512 height=2048`）：
+v0.2 基线 `p50 -228 / p90 111 / p99 646 / max 1470`；
+**v0.3.0：`p50 -1 / p90 425 / p99 774 / max 1400`**（G1 中度抬升，见 9.10）。
 
 ### 4. 三个关键机制
 
@@ -220,34 +237,28 @@ exact 29.0%、±2 格内 46.2%、**±8 格内 95.5%**，diff p50 -3。
 
 ## 已知限制
 
-1. **性能**：离线实测 **69.2 ms/列**（9216 列 / 637.6 s，峰值 480 MB）；游戏内 2048 格容器 +
-   forceload 256 区块时服务端会报 `Can't keep up! ... Running 89735ms or 1794 ticks behind`，
-   单次 `save-all flush` 需 1–2 分钟。正常游玩（小视距）影响小得多，但生成新区块明显比原版慢。
-2. **结构**：已适配 `ancient_city` / `trial_chambers`（见 v0.2）；`mineshaft` 与 `stronghold`
-   的 Y 由代码决定，数据层改不了，仍可能偏深。
-3. **生物群系**：三组洞穴/深暗 depth 带已重标定，但受 depth 函数噪声限制，
-   `deep_dark` 顶端实测约 -460 而非 -221；极高海拔（y > 400）仍是原版气候群系。
-4. **顶部 fade**：`final_density` 在 Y=1451 起淡出，极少数薄尾部列（实测 2/9216）
-   会被削平；`base_3d_noise` 的尾部是主因，`depth` 的 clamp 压不住它。
-5. **河流**：刻槽是"减密度横带"，不是真水路。0.020 掩码下河宽 p50 64–160 格（仍偏宽），
-   且 7% 的列本来就有"薄盖+空腔"（刻槽不再净增，见 DEVELOPMENT §9.9.4）；
-   165 以上没有连续水柱，瀑布表现为"台阶 + 底部水潭"。
-6. **薄壳判据**：`terrain_probe` 默认报最上面正密度格，多层列（54.5%）会被薄皮放大；
-   要按"厚实心段"读数请加 `--min-solid 8`（多出 `surface_min_solid` 列）。
-5. **`overworld_amplified/{factor,offset}`** 仍是原版巨型嵌套 spline（35KB / 61KB），
-   未做尺度重调，它们控制大陆尺度分布。
-6. **地物/矿石**：35 个 `placed_feature` 的高度已按地表 p50（-228）重锚，离线验收通过
-   （详见 DEVELOPMENT 9.8）；游戏内抽样（钻石 -500..-460、煤/铁 -330..-260、
-   刷怪笼全在地表以下）尚未跑。
-7. **河流**：`final_density` 已接入海平面刻槽 + 三档台阶（`issparkterrain/river_*`，
-   见 DEVELOPMENT 9.9/9.9.1）。9216 列里 58 列（0.63%）被刻、**27 列新淹没**、
-   15 段"跨海平面的落差"；分布分位数零漂移。但仍有三条限制：
-   1. 全世界只有约 1% 的列落在海平面 ±20 格内，能真正形成水面的河很少；
-   2. 刻槽用独立噪声、**不跟 `river` 群系走**（原版 `river` 群系在本世界里全部位于深海，最高 y=16）；
-   3. **没有连续水柱**：165 以上没有静水，瀑布只有"台阶 + 底部水潭"。
-   还有一处偶发副作用：约 0.17% 的列（7/4096）会在山体内部多出一个空气/水腔（实测基线本身
-   就有 54.5% 的列是多层的，故不系统）。
-   要根治得改高度分布（9.3/9.4），不是刻槽能解决的。
+1. **性能**：离线实测 **58.8 ms/列**（9216 列 / 541 s，峰值 463 MB）。分段（`perf_probe --variant`）：
+   `river_carve`（基础地形 + 刻槽）61.1 ms/列、洞穴 13.9、合起来 66.6 → **92% 在基础地形树**。
+   游戏内生成新区块明显比原版慢，正常游玩（小视距）影响小得多。
+2. **结构**：`ancient_city` / `trial_chambers` 走数据层 `above_bottom`；`mineshaft` / `stronghold`
+   的 Y 在代码里，v0.3 用 Mixin 改成"本地地表下 40 / 96 格"（待游戏内最终确认）。
+3. **生物群系**：三组洞穴/深暗 depth 带随地表上移，`deep_dark` 顶端实测 **-360**
+   （目标 -221，仍差 139；根因是 depth 用绝对 Y，单场重拟合 R²≤0.28 已判死）。
+   极高海拔（y > 400）仍是原版气候群系。
+4. **顶部 fade**：`final_density` 在 Y=1451 起淡出，但 G1 后 max=1400、顶部 32 格 0 列，
+   fade 实际不生效，没有削顶。
+5. **`overworld_amplified/{factor,offset}`**：仍是原版巨型 spline，未做尺度重调；
+   实测坡度剖面（p90 1.45、>45° 17.1%）与 G1 前一致，重调只会破坏现状。
+6. **地物/矿石**：35 个 `placed_feature` 已按地表 p50=0 重锚（k=4.03），离线验收通过；
+   游戏内抽样（钻石/煤/铁相对地表深度、刷怪笼）尚未跑。
+7. **河流**：刻槽现在是"减密度横带"，掩码与 `river` 群系同源（weirdness ≤0.02 + continentalness），
+   9216 列里 0.6% 的列被刻、y=165 处 river 群系 528 列（5.7%）。仍有两条限制：
+   1. 全世界只有约 2% 的列落在海平面 ±30 格内，能真正形成水面的河仍然不多；
+   2. 约 0.17% 的列会在山体内部多出一个水腔（基线本身就有 54.5% 的列是多层的）。
+   瀑布由 `issparkterrain:waterfall` 在崖壁补连续水柱（待游戏内确认）。
+8. **高度分布**：v0.3 有意偏离 Wilds 参考剖面（p50 25% vs 14%、陆地 24% vs 7.9%），
+   因为参考剖面会让河/海岸/瀑布只出现在约 1% 的列；想要参考剖面可用
+   `fit_quantile.py --target wilds` 重新拟合回去。
 
 ## 许可证
 
