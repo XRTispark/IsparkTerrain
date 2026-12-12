@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 public class StrongholdYConstantMixin {
 
     @ModifyConstant(method = "<init>", constant = @Constant(intValue = 64))
-    private int isspark$y(int original) {
+    private static int isspark$y(int original) {
         Integer y = StructureY.get();
         return y != null ? y : original;
     }

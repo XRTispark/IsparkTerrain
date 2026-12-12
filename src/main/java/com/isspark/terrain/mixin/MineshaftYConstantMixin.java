@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 public class MineshaftYConstantMixin {
 
     @ModifyConstant(method = "findGenerationPoint", constant = @Constant(intValue = 50))
-    private int isspark$y(int original) {
+    private static int isspark$y(int original) {
         Integer y = StructureY.get();
         return y != null ? y : original;
     }

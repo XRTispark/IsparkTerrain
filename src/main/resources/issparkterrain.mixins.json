@@ -6,7 +6,10 @@
     "NoiseBasedChunkGeneratorMixin",
     "StructureYAnchorMixin",
     "MineshaftYConstantMixin",
-    "StrongholdYConstantMixin"
+    "StrongholdYConstantMixin",
+    "MineshaftPlacementMixin",
+    "StrongholdPlacementMixin",
+    "SurfaceSystemBandMixin"
   ],
   "client": [
   ],

@@ -1,7 +1,10 @@
 package com.isspark.terrain.worldgen;
 
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
 
 /**
  * Surface-relative Y anchor for the two structures whose height is hardcoded in
@@ -14,8 +17,8 @@ import net.minecraft.world.level.levelgen.structure.Structure;
  * re-anchored a fixed distance below the local worldgen surface.
  *
  * <p>{@code findGenerationPoint} sets the value on the generating thread,
- * {@code @ModifyConstant} rewrites the hardcoded constant, and {@code RETURN}
- * clears it again.
+ * {@code @ModifyConstant} rewrites the hardcoded constant, {@code placeAtAnchor}
+ * overrides the final vertical placement, and {@code RETURN} clears it again.
  */
 public final class StructureY {
 
@@ -38,7 +41,34 @@ public final class StructureY {
                 ctx.heightAccessor(), ctx.randomState());
         int minY = ctx.heightAccessor().getMinY();
         int maxY = ctx.heightAccessor().getMaxY();
-        return Math.max(minY + 16, Math.min(maxY - 16, surface - blocksBelow));
+        int y = Math.max(minY + 16, Math.min(maxY - 16, surface - blocksBelow));
+        com.isspark.terrain.IsparkTerrain.LOGGER.debug(
+                "structure anchor x={} z={} surfaceWG={} below={} y={} (range {}..{})",
+                x, z, surface, blocksBelow, y, minY, maxY);
+        return y;
+    }
+
+    /**
+     * Drop-in replacement for {@code StructurePiecesBuilder.moveBelowSeaLevel},
+     * used by the mineshaft and stronghold generators.
+     *
+     * <p>Vanilla picks the structure's bottom at random inside
+     * {@code [minY + height + 1, seaLevel - 10]}. In a 384-block world that is a
+     * ~100 block band just below sea level, but this container spans
+     * -512..1535, so the same formula hovers the structures up to 600 blocks
+     * below the surface -- far outside the generated terrain. Pinning the top of
+     * the structure to the surface-relative anchor keeps it buried but reachable.
+     */
+    public static int placeAtAnchor(StructurePiecesBuilder builder, int seaLevel,
+                                    int minY, RandomSource random, int offset) {
+        Integer anchor = ANCHOR.get();
+        if (anchor == null || builder.isEmpty()) {
+            return builder.moveBelowSeaLevel(seaLevel, minY, random, offset);
+        }
+        BoundingBox box = builder.getBoundingBox();
+        int shift = anchor - box.maxY();
+        builder.offsetPiecesVertically(shift);
+        return shift;
     }
 
     public static void set(int y) {
