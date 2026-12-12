@@ -44,11 +44,7 @@
       "xz_scale": 1.0,
       "y_scale": 0.7142857142857143
     },
-    "initial_density_without_jaggedness": {
-      "type": "minecraft:add",
-      "argument1": "minecraft:issparkterrain/river_base_initial",
-      "argument2": "minecraft:issparkterrain/river_carve_term"
-    },
+    "initial_density_without_jaggedness": "minecraft:issparkterrain/river_carve",
     "lava": {
       "type": "minecraft:noise",
       "noise": "minecraft:aquifer_lava",
