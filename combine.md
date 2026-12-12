@@ -243,12 +243,13 @@ ddd9b08 docs: add combine.md recording the v0.2.0 x local WIP merge decisions an
 ## 8. 融合后仍然开放的事
 
 > **2026-12-12 v0.3.0 收口**：G1 高度抬升、G7 群系对齐、G8 瀑布、G6 结构 Y、G3 高度图、
-> G4/G5 实测、T5 分段、T8 取数过滤全部完成，证据在 [DEVELOPMENT §9.10](docs/DEVELOPMENT.md)
-> 与 [OPEN-GAPS](docs/OPEN-GAPS.md)。下面只留**还没做**的。
+> G4/G5 实测、T5 分段、T8 取数过滤全部完成；G6/G8 已在全新世界跑过，顺带修掉恶地
+> 黏土带越界崩溃（G14）。证据在 [DEVELOPMENT §9.10](docs/DEVELOPMENT.md) 与
+> [OPEN-GAPS](docs/OPEN-GAPS.md)。下面只留**还没做**的。
 
-1. **游戏内确认 G6/G8**：三个结构 Mixin 的注解已重映射（`method_38676` 等），瀑布
-   configured/placed feature 已随 jar 加载，但还没在真实存档里跑过。
-   下一步：`runServer` + forceload，检查 `mixin apply failed`、矿井/要塞 Y、崖壁水柱。
+1. ~~**游戏内确认 G6/G8**~~ → ✅ **已做（9.10）**：全新世界实测矿井 384..408（地表 440）、
+   要塞 39..69（地表 122）、瀑布 `(2936,-484)` 水柱 145..211；`mixin apply failed` 无。
+   期间发现恶地区块生成崩溃（`SurfaceSystem.getBand` 负下标），已用 `floorMod` 修复。
 
 2. **`depth` 相对地表化**（[DEVELOPMENT §9.7](docs/DEVELOPMENT.md)）。
    实验文件 `issparkterrain/{biome_continents,surface_pred,climate_depth}.json` 在库但未接入。
@@ -268,4 +269,5 @@ ddd9b08 docs: add combine.md recording the v0.2.0 x local WIP merge decisions an
 容器参数（`min_y -512` / `height 2048` / `sea_level 165`）、`overworld_amplified/{factor, offset}`
 的输入尺度、`NoiseBasedChunkGeneratorMixin`（熔岩线重锚 `min_y + 10`）——保持融合前状态。
 顶部 fade 仍是 foot 1451，但 G1 后 max=1400、顶部 32 格 0 列，实测不生效。
-唯一的 Java 逻辑新增是 G6 的三个结构 Mixin 与 G8 的 `WaterfallFeature`。
+唯一的 Java 逻辑新增是结构 Mixin（锚点 + 放置 redirect）、`SurfaceSystemBandMixin`
+与 G8 的 `WaterfallFeature`。

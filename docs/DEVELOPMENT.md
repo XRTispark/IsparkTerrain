@@ -1136,13 +1136,36 @@ p50 落在 -1 是因为基线有 11.8% 的列读数恰为 -1（夹心列，见 9
 
 #### (d) G6 矿井/要塞 Y
 
-- `StructureYAnchorMixin`（`MineshaftStructure` + `StrongholdStructure`）在
-  `findGenerationPoint` HEAD 量 `WORLD_SURFACE_WG`，矿井取地表下 40、要塞取地表下 96，
-  存线程本地；RETURN 清除。
-- `MineshaftYConstantMixin` `@ModifyConstant(intValue=50)`、
-  `StrongholdYConstantMixin` `@ModifyConstant(intValue=64)`（`StrongholdPieces$StairsDown`）
-  在命中时替换，未命中回落原常量。
-- 注解已在 `remapJar` 后重映射为 intermediary（`method_38676` 等），生产 jar 可用。
+代码事实（反编译 1.21.4 确认）：
+
+- `MineshaftStructure.findGenerationPoint` 的 `bipush 50` 只是 `GenerationStub` 的
+  起始位置；`MineshaftPieces$MineShaftRoom.<init>` 里另有一个 `bipush 50 / 54`，
+  才是起始房间的初始包围盒。
+- 两者都不是最终 Y：`generatePiecesAndAdjust` / `generatePieces` 末尾调用
+  `StructurePiecesBuilder.moveBelowSeaLevel(minY, seaLevel, random, 10)`，它在
+  `[minY + 结构高 + 1, seaLevel - 10]` 里随机取底。原版 384 容器只有约 100 格可选，
+  2048 容器却是 **600 多格**，所以矿井/要塞会被撒到地表以下数百格。
+
+只改常量不够（第一版实测：矿井落在 y -29..-5，而同区地表 440）。现在：
+
+- `StructureYAnchorMixin` 在 `findGenerationPoint` HEAD 量本地 `WORLD_SURFACE_WG`，
+  矿井取地表下 40、要塞取地表下 96，存线程本地；RETURN 清除。
+- `StructureY.placeAtAnchor` 接管 `moveBelowSeaLevel`：把结构**顶端**钉在锚点
+  （`offsetPiecesVertically(anchor - bb.maxY())`），未命中时回落原实现。
+- `MineshaftPlacementMixin` / `StrongholdPlacementMixin` 用 `@Redirect` 接这次调用。
+  要塞的 `generatePieces` 是 `GenerationStub` 的惰性回调（`findGenerationPoint`
+  返回后才执行），因此锚点在它的 HEAD 重新发布一次。
+- 两个 `@ModifyConstant`（50 / 64）保留，只影响初始布局；最终位置由 redirect 决定。
+
+游戏内实测（seed 12345，全新世界）：
+
+| 结构 | 定位 | 区块中心地表 | 锚点 | 实测方块 Y |
+|---|---|---|---|---|
+| 矿井 | `496,-304` | 448 | 408 | 木板/铁轨/蜘蛛网 **384..408** |
+| 要塞 | `1776,416` | 165 | 69 | 石砖 **39..69**、末地传送门框 60 |
+
+（`column_surface` 在 `496,-304` 量到的地表是 440，锚点用区块中心 448，差 8 格是
+同一列内的高度起伏。）
 
 #### (e) G8 连续水柱
 
@@ -1150,6 +1173,10 @@ p50 落在 -1 是因为基线有 11.8% 的列读数恰为 -1（夹心列，见 9
 四邻找高于 `sea+4`、落差 ≤48 的崖顶，用源头水填 `sea..崖顶-1` 的空气；
 只替换空气。经 `BiomeModifications.addFeature(..., TOP_LAYER_MODIFICATION, ...)`
 挂到主世界所有群系，不覆盖 134 个群系 JSON。
+
+游戏内验证：`/place feature issparkterrain:waterfall 2936 166 -484` 返回 Placed，
+该列解码为水 **145..211**（落差 67 格，145..164 是原有海面下水体）；
+在 `0 166 0`（地表 -164）返回 `Failed to place feature`，符合守卫逻辑。
 
 #### (f) G2/G4/G5（实测后维持/关闭）
 
@@ -1164,6 +1191,22 @@ p50 落在 -1 是因为基线有 11.8% 的列读数恰为 -1（夹心列，见 9
   → 92% 在基础地形树，不改数据没有安全收益。
 - `column_surface.py` 过滤树叶/原木/藤根，并打印 `columns N/expected` 与缺失区块数。
 
+#### (h) 恶地黏土带越界（世界生成崩溃）
+
+`SurfaceSystem.getBand` 用 `(y + offset + len) % len` 取黏土带。Java 的 `%` 对负数
+返回负数，而原版只有 `min_y = -64`、`len = 192`，`y + offset + len` 恒为正。
+2048 容器底面 -512，恶地地表低于约 -192 时下标变负：
+
+```
+ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 192
+  at net.minecraft.world.level.levelgen.SurfaceSystem.getBand(SurfaceSystem.java:376)
+```
+
+实测 `(2936,-484)` 一带 forceload 时崩服（chunk source 线程抛错、命令卡死）。
+`SurfaceSystemBandMixin` 把该方法整体改成 `Math.floorMod(y + offset, len)`：
+在原版可达的 y 上与旧表达式逐位一致，只在深部改变结果。修复后同区域 56 区块
+正常生成、该列解码正常。
+
 #### 验收表（v0.3.0）
 
 | 判据 | 结果 |
@@ -1175,6 +1218,9 @@ p50 落在 -1 是因为基线有 11.8% 的列读数恰为 -1（夹心列，见 9
 | 与 G1 前逐列对比 | p50 Δ -243（预期内的整体抬升） |
 | G7 vs G1 | 99.4% 列逐位不变，`|Δ|max` 49 |
 | G3 initial vs final | 抽样 4 列逐格一致，final 576 列 100% 不变 |
+| G6 游戏内 | 矿井 384..408（地表 440）、要塞 39..69（地表 122） |
+| G8 游戏内 | `(2936,-484)` 水块 145..211；地表 -164 的列正确拒绝 |
+| G14 游戏内 | 恶地区域 56 区块生成无异常（修复前崩服） |
 
 ***
 
@@ -1196,7 +1242,8 @@ p50 落在 -1 是因为基线有 11.8% 的列读数恰为 -1（夹心列，见 9
 9. ⬜ **`depth` 相对地表化**（9.7）：实验文件已在仓库但未接入，需先解决 `surface_pred` 的 527 格偏差。
 10. ✅ **G1 高度抬升**（9.10）：p50 -228→-1、陆地 7.6%→24.2%。
 11. ✅ **G7 群系对齐 / G3 高度图 / G6 结构 Y / G8 瀑布 / T8 取数过滤**（9.10）。
-12. ⬜ **游戏内确认 G6/G8**：Mixin 已重映射、瀑布 JSON 已加载，但还没在真实存档里看过。
+12. ✅ **游戏内确认 G6/G8**（9.10）：全新世界实测矿井 384..408、要塞 39..69、
+    瀑布水柱 145..211；同时发现并修复恶地黏土带越界崩溃（G14）。
 13. ⬜ **G2**：deep_dark 顶端 -360，离目标 -221 还差 139，方法未变（单场 R²≤0.28）。
 14. ⬜ **P3 性能**：热点已定位（基础地形树 92%），`size_horizontal` 已判死。
 
