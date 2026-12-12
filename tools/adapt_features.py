@@ -59,6 +59,12 @@ VANILLA_SURFACE = 63     # vanilla sea level, the anchor the vanilla bands assum
 SURFACE = -228           # this container's measured surface p50
 K = 284 / 127            # (63 - -64) vanilla thickness vs (-228 - -512) new
 MIN_Y, MAX_Y = -512, 1535
+# HeightProvider anchors are checked against [-2032, 2031] by the codec, so
+# above_bottom can only reach 2031 (y=1519). Anything above that has to be
+# expressed as below_top, otherwise the datapack fails to load
+# ("Value 2047 outside of range [-2032:2031]"). ore_emerald hits this: vanilla
+# uses below_top:0, i.e. the very top of the container.
+MAX_ANCHOR = 2031
 
 # decision D2: ore + underground structural features only
 CATEGORIES = (
@@ -143,7 +149,10 @@ def rewrite(node):
         if y_van is None:
             return node, False, ["below_top"]
         y_new = convert_y(y_van)
-        return {"above_bottom": y_new - MIN_Y}, True, []
+        above = y_new - MIN_Y
+        if above > MAX_ANCHOR:
+            return {"below_top": MAX_Y - y_new}, True, []
+        return {"above_bottom": above}, True, []
 
     out, changed, notes = {}, False, []
     for key, value in node.items():
