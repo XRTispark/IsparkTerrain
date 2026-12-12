@@ -242,6 +242,9 @@ ddd9b08 docs: add combine.md recording the v0.2.0 x local WIP merge decisions an
 
 ## 8. 融合后仍然开放的事
 
+> **已关闭一项（2026-12-12）**：地物/矿石高度适配（[DEVELOPMENT §9.8](docs/DEVELOPMENT.md)），
+> 新增 `tools/adapt_features.py` 与 35 个 `placed_feature` 覆盖；离线验收通过，游戏内抽样待跑。
+
 1. **`depth` 相对地表化**（[DEVELOPMENT §9.7](docs/DEVELOPMENT.md)，当前标 ⬜）。
    实验文件 `issparkterrain/{biome_continents,surface_pred,climate_depth}.json` 在库但未接入。
    重启这条线的门槛写在 §9.7：先 `router_fit.py` 找真正预测地表的字段 →

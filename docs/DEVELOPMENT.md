@@ -746,6 +746,48 @@ depth = 1.5 − (y − min_y) × 3 / height
 再用 `fit_surface.py` 拟合 `surface(continents)`，最后用 `depth_probe.py` 沿列核对
 `rel = y − surface` 是否与 9.2 的目标带一致。三步都通过才允许改 `noise_router`。
 
+### 9.8 地物与矿石高度适配 ✅ 已完成（P0）
+
+`placed_feature` 的 `height_range` 是原版为 -64..320 容器标定的高度。容器换成
+-512..1535 后，`ore_diamond` 的 `above_bottom -80..80` 实际落在 y -592..-432（大半在世界底以下），
+`monster_room` / `lake_lava_underground` 的 `absolute 0 .. below_top 0` 则让它们只能待在山体里。
+
+**维度判定要先反查**：1.21.4 的 placed_feature 文件**没有 `biomes` 字段**，维度信息只在
+`worldgen/biome/*.json` 的 `features` 里。`adapt_features.py` 扫一遍群系建反查表，
+再交给 `adapt_structures.dimension_of` 判下界/末地。
+
+生成器：`tools/adapt_features.py`（无参数=表格预览，`--apply` 落盘，`--only ore_` 分批）。
+换算（计划决定 D1；`SURFACE=-228` 是 4.1 实测地表 p50）：
+
+```
+k      = 284 / 127 = 2.236
+y_new  = round(-228 + (y_van - 63) * k)      clamp(-512, 1535)
+{"absolute": y} / {"above_bottom": y}  ->  {"above_bottom": y_new + 512}
+```
+
+`below_top` 保持原值（它相对容器顶，语义没坏）。只改矿石与地下结构性地物（D2）：
+
+| 地物 | 原 | 新 |
+|---|---|---|
+| `ore_diamond` / `_buried` / `_large` | trapezoid `above_bottom -80..80` | `above_bottom 0..179`（-512..-333） |
+| `ore_diamond_medium` | uniform `absolute -64..-4` | `above_bottom 0..134`（-512..-378） |
+| `ore_coal_lower` | trapezoid `absolute 0..192` | `above_bottom 143..572`（-369..60） |
+| `ore_iron_middle` | trapezoid `absolute -24..56` | `above_bottom 89..268`（-423..-244） |
+| `monster_room` | `absolute 0 .. below_top 0` | `above_bottom 143 .. below_top 0`（-369 起） |
+| `monster_room_deep` | `above_bottom 6 .. absolute -1` | `above_bottom 13..141`（-499..-371） |
+| `lake_lava_underground` / `fossil_upper` | `absolute 0 .. below_top 0` | `above_bottom 143 .. below_top` |
+| `amethyst_geode` | `above_bottom 6 .. absolute 30` | `above_bottom 13..210`（-499..-302） |
+
+**35 个文件**被改写。跳过的：下界 34、末地 5、装饰性地物 116（树/花/pile，它们跟
+`WORLD_SURFACE_WG`，改了反而会沉）、`ore_gravel` 与 `spring_lava*`（换算后与原值同值，不写文件）、
+`lake_lava_surface`（无 `height_range`）。另有 44 个"未知维度"是树/堆叠类，只在父地物的
+`features` 里被引用、不在群系清单里，同样不动。
+
+**离线验收**：`ore_diamond` = `above_bottom 0..179`；全表无 `above_bottom` 越界（0..2047）；
+jar 内 `placed_feature/*.json` = 35，`json.load` 全通过、无 BOM、每个文件只差 `height_range` 一项；
+9216 列基线六项数字零变化（地物不参与 `final_density`）。
+**游戏内抽样尚未跑**：钻石 -500..-460、煤/铁 -330..-260、`spawner` 全部位于当地地表以下。
+
 ---
 
 ## 10. 接力路线（v0.2 状态）
@@ -755,8 +797,9 @@ depth = 1.5 − (y − min_y) × 3 / height
 2. ✅ **补 LICENSE**（MIT）。
 3. ✅ **结构适配**（9.1）：`adapt_structures.py` + 两个覆盖文件，已在游戏内验证。
 4. ✅ **生物群系适配**（9.2）：三组 depth 带按地下厚度比例重标定，残留限制见该节。
-5. ⬜ **地形精修**（9.3/9.4）：默认不做，需要单独批准并重新拟合，改坏难回滚。
-6. ⬜ **`depth` 相对地表化**（9.7）：实验文件已在仓库但未接入，需先解决 `surface_pred` 的 527 格偏差。
+5. ✅ **地物/矿石高度适配**（9.8）：`adapt_features.py` + 35 个 `placed_feature` 覆盖。
+6. ⬜ **地形精修**（9.3/9.4）：默认不做，需要单独批准并重新拟合，改坏难回滚。
+7. ⬜ **`depth` 相对地表化**（9.7）：实验文件已在仓库但未接入，需先解决 `surface_pred` 的 527 格偏差。
 
 每次改地形数据务必重跑 7.1 对照 4.1；改结构与群系走 7.2。
 
