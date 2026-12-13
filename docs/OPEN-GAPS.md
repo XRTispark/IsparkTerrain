@@ -30,7 +30,7 @@
 |---|---|---|---|---|
 | N1 | **海平面以下洞穴全部灌水** → ✅ **0.5.1 已修** | 新世界 130 个 full 区块：高地（地表 >200）y<150 空气 **2,514,587**、水 **369（0.015%）**；旧版样本 `(127,0)` 的 y=105..90 water + sculk 已不再出现；底部非基岩 **0** | 洞穴可探索、deep_dark 不再被水淹；`check_caves` 通过 | 已关闭（`caves.legacy_flooded=false`；旧 0.5.0 世界缺省 true 保持旧行为） |
 | N2 | **洞穴群系几乎不出现** → ✅ **0.5.1 已修** | 同一批 130 个 full 区块：`lush_caves` **14,488**、`dripstone_caves` **563** 个 biome cell；洞穴特征 `moss_block` 170、`azalea` 45、`glow_lichen` 351、`pointed_dripstone` 34 | 洞穴生态恢复，繁茂/滴水石洞穴可见 | 已关闭（放宽气候参数 + `applyCaveBiomes` pass） |
-| N3 | 出生点与结构只验证了一部分 | 本 seed 出生点 `(30,166,13)` 落在海平面石岸，安全；stronghold/mineshaft 已实测；海底神殿/试炼密室/远古城市/村庄未验证 | 不同 seed 可能出生在水下；未验证结构可能埋入或悬空 | 逐结构 `locate structure` + 区块解码；出生点按 seed 抽查 |
+| N3 | 出生点与结构只验证了一部分 | 本 seed 出生点 `(30,166,13)` 落在海平面石岸，安全；stronghold/mineshaft 已实测；`locate structure trial_chambers` 返回 `(0,~,224)`，但该区块尚未生成解码；村庄在搜索半径内未找到；海底神殿命令用了错误类型名，未重跑 | 不同 seed 可能出生在水下；未验证结构可能埋入或悬空 | 用 `minecraft:monument` 重跑海底神殿；对 trial_chambers/ancient_city 做 `forceload` + 区块解码；出生点按 seed 抽查 |
 | N4 | 旧存档不会切换生成器 | `level.dat` 的 `WorldGenSettings.dimensions.minecraft:overworld.generator.type` 已写入 `issparkterrain:heightmap`；已有 0.4.x 世界保留 `minecraft:noise` | 升级后旧世界地形不变，需开新世界才能看到高度图地形 | 发布说明已提示；若要做旧世界迁移，需要额外的重生成工具 |
 
 ### 0.2 仍存在的设计限制（未修）
