@@ -346,9 +346,8 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         double floor = base + hills * 0.2 - b.depth();
         double height = surface2d - b.depth() * mask;
         height = lerp(height, floor, 0.55 * mask);
-        double water = (b.lake() && mask > 0.8)
-                ? Math.min(floor + b.depth() * b.lakeFill(), surface2d - 1.0)
-                : 0.0;
+        double lakeLevel = Math.min(floor + b.depth() * b.lakeFill(), surface2d - 1.0);
+        double water = (b.lake() && mask > 0.8 && lakeLevel > height) ? lakeLevel : 0.0;
         return new BasinResult(height, mask, water);
     }
 

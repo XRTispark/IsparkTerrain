@@ -9,8 +9,8 @@
 > `noise_router` 管线的记录，保留作历史；新管线的对应状态见本节末尾"v0.5.0 状态"。
 
 > **v1.0.0 状态（2026-12）**：`landform.mountains` / `volumetric` / `lowlands` / `oceans`
-> 与 `surface.alpine` 已实现。离线 9216 列（seed 12345）：p50 89 / p90 600 / p99 972 /
-> max 1472、陆地 43.9%；海洋 shelf 44.9% / abyss 41.8%；plains 13.8% / basin 2.9% /
+> 与 `surface.alpine` 已实现。离线 9216 列（seed 12345）：p50 89 / p90 600 / p99 974 /
+> max 1477、陆地 43.9%；海洋 shelf 44.9% / abyss 41.8%；plains 13.8% / basin 2.9% /
 > plateau 5.8%、盆地湖 15.4%；深海群系与 `shelf<0.15` 对齐 100%；旧世界 legacy JSON
 > 逐格 **exact 100%**。**未实机**（无 GPU）：悬垂、海岸观感、盆地湖水位、高原阶梯边缘
 > 仍需客户端/服务器区块解码抽查。

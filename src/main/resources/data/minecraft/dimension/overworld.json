@@ -37,7 +37,7 @@
           "range_full": 0.1,
           "crest_scale": 0.0048,
           "crest_sharpness": 1.6,
-          "peak_amplitude": 500.0,
+          "peak_amplitude": 520.0,
           "foothill_width": 0.18,
           "foothill_height": 280.0
         },
@@ -68,7 +68,7 @@
             "threshold": -0.35,
             "depth": 45.0,
             "lake": true,
-            "lake_fill": 0.55
+            "lake_fill": 0.6
           },
           "plateaus": {
             "enabled": true,
