@@ -10,6 +10,17 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 > 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
 > 本 README 面向使用者。
 
+## v0.7.1 更新（2026-12）
+
+- 主世界云层抬到 **Y=1024**：1.21.4 的 `dimension_type` 没有 `cloud_height` 字段（1.21.6 才加入），
+  因此由客户端 Mixin 覆盖 `CloudRenderer.render(...)` 的 `cloudHeight` 参数；只对
+  `min_y=-512 && height=2048` 的维度生效，下界/末地保持原版。
+- 可用 `-Dissparkterrain.cloudHeight=<float>` 调整，`0` 关闭覆盖（回到原版 Y≈192）；
+  客户端启动日志打印 `Cloud height override: 1024.0 (property issparkterrain.cloudHeight)`。
+- `fabric.mod.json` 的 `suggests` 增加 `iris`；Iris/Oculus 与 shaderpack 自带云的说明见
+  [docs/COMPAT.md](docs/COMPAT.md#光影--iris--oculus)。
+- 未实机验证渲染效果（本机无 GPU）；回归 `build` / `check_mixins` / `smoke` 全部通过。
+
 ## v0.7.0 更新（2026-12）
 
 把表层材质从"群系路径字符串匹配"重构为**代码层地形类型注册表** `issparkterrain:terrain_type`：
@@ -21,8 +32,6 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 - 行为保持：53 个群系的表层规则与 0.5.1 逐群系比对一致；寒冷群系显式注册为 `SNOW`，
   与原先由温度触发的雪面等价。
 - 不改高度场、河流、洞穴算法，也不注册 Minecraft `Structure`（`/locate structure` 行为不变）。
-- 主世界云层抬到 **Y=1024**（客户端 Mixin，1.21.4 的 dimension_type 没有 `cloud_height` 字段；
-  `-Dissparkterrain.cloudHeight` 可调、`0` 关闭），Iris/Oculus 设置见 [docs/COMPAT.md](docs/COMPAT.md)。
 
 新增文件位于 `src/main/java/com/isspark/terrain/worldgen/terrain/`。
 
