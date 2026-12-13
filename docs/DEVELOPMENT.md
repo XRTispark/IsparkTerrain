@@ -1405,3 +1405,40 @@ check_caves: PASSED
 
 洞穴特征方块实测：`moss_block` 170、`azalea` 45、`flowering_azalea` 40、
 `glow_lichen` 351、`pointed_dripstone` 34、`dripstone_block` 17。
+
+### 12.8 v0.7.0 群系地形类型注册表
+
+表层原来在 `buildSurface()` 里用 `path.contains(...)` 链硬编码，53 个群系的规则散落在
+if/else 中，新增或调整群系容易漏。v0.7.0 改为代码层注册表：
+
+| 文件 | 作用 |
+|---|---|
+| `worldgen/terrain/TerrainCategory.java` | `OCEAN/BEACH/RIVER/LAND/MOUNTAIN/CAVE/DEEP_DARK/SPECIAL` 分组 |
+| `worldgen/terrain/SurfaceKind.java` | `GRASS/SAND/GRAVEL/STONE/SNOW/MYCELIUM/PODZOL/RED_SAND/DESERT/OCEAN` |
+| `worldgen/terrain/TerrainType.java` | record：id + category + surface + `climateSnow` + `altitudeSnow` |
+| `worldgen/terrain/TerrainTypes.java` | `FabricRegistryBuilder` 创建 `issparkterrain:terrain_type`；注册 53 条；`defaultFor()` fallback |
+
+要点：
+
+- `IsparkTerrain.onInitialize()` 在注册 generator 前调用 `TerrainTypes.bootstrap()`；启动日志
+  `Registered 53 terrain types (53 / 53 overworld biomes)`，数量不符会打 warn。
+- `buildSurface()` 先取 `TerrainType.surface()`；只有 `GRASS` 会继续应用温度/雪线雪与陡坡露石，
+  其余 kind 直接映射到方块，顺序与旧 if/else 链一致。
+- **行为保持**：用脚本把旧链与新表逐群系比对，53 个全部一致；`frozen_peaks`、`jagged_peaks`、
+  `grove`、`ice_spikes` 在旧链里由 `temperature < 0.15` 触发雪面，新表显式注册 `SNOW`，等价。
+- 未注册群系（模组/后续新增）走 `TerrainTypes.defaultFor(path)`，与旧链同样的
+  ocean → mushroom → badlands → old_growth → desert → snow → grass 推导，结果缓存在
+  `ConcurrentHashMap`，不向已冻结注册表写入。
+- 不注册 Minecraft `Structure`，`/locate structure` 行为不变；高度场、河流、洞穴算法均未改。
+
+实测（seed 12345，全新世界 `run/world-hm`）：
+
+```
+启动日志: Registered 53 terrain types (53 / 53 overworld biomes)
+check_caves: full chunks 49 / highland air 649,928 / water 370 (0.057%)
+             bottom-layer non-bedrock 0
+             cave biome cells {'lush_caves': 8774, 'dripstone_caves': 563}
+             PASSED
+```
+
+

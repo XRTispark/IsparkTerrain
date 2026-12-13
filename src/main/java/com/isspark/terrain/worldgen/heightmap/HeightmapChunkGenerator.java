@@ -2,6 +2,9 @@ package com.isspark.terrain.worldgen.heightmap;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.isspark.terrain.worldgen.terrain.SurfaceKind;
+import com.isspark.terrain.worldgen.terrain.TerrainType;
+import com.isspark.terrain.worldgen.terrain.TerrainTypes;
 import net.minecraft.Util;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -547,40 +550,66 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                     continue;
                 }
                 Holder<Biome> biome = chunk.getNoiseBiome((x & 15) >> 2, y >> 2, (z & 15) >> 2);
-                String path = biome.unwrapKey().map(key -> key.location().getPath()).orElse("");
+                TerrainType terrain = TerrainTypes.get(biome);
                 double temperature = biome.value().getBaseTemperature();
                 int slope = slope(x, z);
 
+                SurfaceKind kind = terrain.surface();
+                if (kind == SurfaceKind.GRASS) {
+                    boolean snowy = (terrain.climateSnow()
+                            && temperature < surfaceSettings.snowTemperature())
+                            || (terrain.altitudeSnow() && y > surfaceSettings.snowLine());
+                    if (snowy) {
+                        kind = SurfaceKind.SNOW;
+                    } else if (slope > surfaceSettings.slopeStone()) {
+                        kind = SurfaceKind.STONE;
+                    }
+                }
+
                 BlockState top;
                 BlockState filler;
-                boolean ocean = path.contains("ocean") || path.contains("river") || path.contains("beach");
-                if (path.contains("mushroom")) {
-                    top = mycelium;
-                    filler = dirt;
-                } else if (path.contains("badlands")) {
-                    top = redSand;
-                    filler = terracotta;
-                } else if (path.contains("old_growth")
-                        && (path.contains("spruce") || path.contains("pine"))) {
-                    top = podzol;
-                    filler = dirt;
-                } else if (path.contains("desert")) {
-                    top = sand;
-                    filler = sandstone;
-                } else if (ocean) {
-                    top = y < settings.seaLevel() - 24 ? gravel : sand;
-                    filler = sand;
-                } else if (temperature < surfaceSettings.snowTemperature()
-                        || y > surfaceSettings.snowLine()
-                        || path.contains("snow") || path.contains("frozen")) {
-                    top = snow;
-                    filler = dirt;
-                } else if (slope > surfaceSettings.slopeStone()) {
-                    top = stone;
-                    filler = stone;
-                } else {
-                    top = grass;
-                    filler = dirt;
+                switch (kind) {
+                    case OCEAN -> {
+                        top = y < settings.seaLevel() - 24 ? gravel : sand;
+                        filler = sand;
+                    }
+                    case MYCELIUM -> {
+                        top = mycelium;
+                        filler = dirt;
+                    }
+                    case RED_SAND -> {
+                        top = redSand;
+                        filler = terracotta;
+                    }
+                    case PODZOL -> {
+                        top = podzol;
+                        filler = dirt;
+                    }
+                    case DESERT -> {
+                        top = sand;
+                        filler = sandstone;
+                    }
+                    case SNOW -> {
+                        top = snow;
+                        filler = dirt;
+                    }
+                    case STONE -> {
+                        top = stone;
+                        filler = stone;
+                    }
+                    case SAND -> {
+                        top = sand;
+                        filler = sand;
+                    }
+                    case GRAVEL -> {
+                        top = gravel;
+                        filler = gravel;
+                    }
+                    case GRASS -> {
+                        top = grass;
+                        filler = dirt;
+                    }
+                    default -> throw new IllegalStateException("Unhandled surface kind: " + kind);
                 }
 
                 int depth = surfaceSettings.topDepth() + surfaceSettings.fillerDepth();

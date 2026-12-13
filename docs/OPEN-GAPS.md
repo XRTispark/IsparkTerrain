@@ -2,7 +2,7 @@
 
 > 未解决的项在"归属"列写明状态；已关闭的保留一行证据，方便追溯。
 > 证据全部是本仓库实测值（seed 12345，96×96 网格 @128，origin -6144,-6144，9216 列；
-> 结构与瀑布为 `runServer` 全新世界的区块解码）。最后更新：2026-12-13（v0.5.1）。
+> 结构与瀑布为 `runServer` 全新世界的区块解码）。最后更新：2026-12-13（v0.7.0）。
 >
 > **v0.5.0 起主世界换成自定义 `issparkterrain:heightmap` 生成器**（见
 > `docs/HEIGHTMAP-GENERATOR.md`）。下面 G1/G2/G3/G7/G9/G10–G13 是针对旧
@@ -32,6 +32,14 @@
 | N2 | **洞穴群系几乎不出现** → ✅ **0.5.1 已修** | 同一批 130 个 full 区块：`lush_caves` **14,488**、`dripstone_caves` **563** 个 biome cell；洞穴特征 `moss_block` 170、`azalea` 45、`glow_lichen` 351、`pointed_dripstone` 34 | 洞穴生态恢复，繁茂/滴水石洞穴可见 | 已关闭（放宽气候参数 + `applyCaveBiomes` pass） |
 | N3 | 出生点与结构只验证了一部分 | 本 seed 出生点 `(30,166,13)` 落在海平面石岸，安全；stronghold/mineshaft 已实测；`locate structure trial_chambers` 返回 `(0,~,224)`，但该区块尚未生成解码；村庄在搜索半径内未找到；海底神殿命令用了错误类型名，未重跑 | 不同 seed 可能出生在水下；未验证结构可能埋入或悬空 | 用 `minecraft:monument` 重跑海底神殿；对 trial_chambers/ancient_city 做 `forceload` + 区块解码；出生点按 seed 抽查 |
 | N4 | 旧存档不会切换生成器 | `level.dat` 的 `WorldGenSettings.dimensions.minecraft:overworld.generator.type` 已写入 `issparkterrain:heightmap`；已有 0.4.x 世界保留 `minecraft:noise` | 升级后旧世界地形不变，需开新世界才能看到高度图地形 | 发布说明已提示；若要做旧世界迁移，需要额外的重生成工具 |
+
+### 0.1.1 v0.7.0 地形类型注册表（非缺口变更）
+
+53 个主世界群系已注册到代码层 `issparkterrain:terrain_type` 注册表
+（`src/main/java/com/isspark/terrain/worldgen/terrain/`），`buildSurface()` 按
+`TerrainType.surface()` 铺表层，不再匹配群系路径字符串。未注册/模组群系由
+`TerrainTypes.defaultFor()` 推导并缓存，不写入已冻结注册表。表层行为与 0.5.1 一致；
+N3/N4 不受影响。
 
 ### 0.2 仍存在的设计限制（未修）
 

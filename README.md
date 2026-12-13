@@ -10,6 +10,20 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 > 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
 > 本 README 面向使用者。
 
+## v0.7.0 更新（2026-12）
+
+把表层材质从"群系路径字符串匹配"重构为**代码层地形类型注册表** `issparkterrain:terrain_type`：
+
+- 53 个主世界群系各自注册一个 `TerrainType`（id、`TerrainCategory`、`SurfaceKind`、雪线策略），
+  启动日志输出 `Registered 53 terrain types (53 / 53 overworld biomes)`。
+- `HeightmapChunkGenerator.buildSurface()` 改为查注册表，不再用 `path.contains(...)` 硬编码；
+  新增/模组群系走 `defaultFor()` 推导并缓存，不写入已冻结的注册表。
+- 行为保持：53 个群系的表层规则与 0.5.1 逐群系比对一致；寒冷群系显式注册为 `SNOW`，
+  与原先由温度触发的雪面等价。
+- 不改高度场、河流、洞穴算法，也不注册 Minecraft `Structure`（`/locate structure` 行为不变）。
+
+新增文件位于 `src/main/java/com/isspark/terrain/worldgen/terrain/`。
+
 ## v0.5.1 更新（2026-12）
 
 修复 v0.5.0 发布后发现的两个洞穴问题，并增强洞穴与特殊群系的现实观感：

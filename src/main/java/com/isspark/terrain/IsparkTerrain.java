@@ -2,6 +2,7 @@ package com.isspark.terrain;
 
 import com.isspark.terrain.worldgen.WaterfallFeature;
 import com.isspark.terrain.worldgen.heightmap.HeightmapChunkGenerator;
+import com.isspark.terrain.worldgen.terrain.TerrainTypes;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
@@ -32,6 +33,11 @@ public class IsparkTerrain implements ModInitializer {
 
         Registry.register(BuiltInRegistries.FEATURE,
                 ResourceLocation.fromNamespaceAndPath(MOD_ID, "waterfall"), WATERFALL);
+
+        // Register the code-level terrain registry before any world is loaded,
+        // so buildSurface can look up surface rules instead of matching biome
+        // path strings.
+        TerrainTypes.bootstrap();
 
         // Custom, fully data-parameterised overworld generator. The dimension
         // JSON in data/minecraft/dimension/overworld.json selects it by id.
