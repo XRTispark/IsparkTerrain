@@ -44,6 +44,8 @@ v0.5.0 起主世界由自定义 `issparkterrain:heightmap` 生成器负责（岩
     `caves.surface_clearance`（默认 8）格才开挖，所以每列地表都是连续实心；`ShellCleaner`
     只在退回 `minecraft:noise` 的旧管线里生效。物理模组看到的是普通实心方块，不会出现
     "一碰就整片塌"的悬空石壳。
+  - **v0.5.1 起洞穴默认是干的**：海平面以下不再整层灌水，`caves.aquifers` 默认关闭；
+    物理模组不会把整片地下当成水体，浮力/流体模拟范围明显缩小。
   - `deep_dark` 固定在地表下 `deep_dark.depth`（默认 221）格，只是群系与方块种类，不影响碰撞体。
   - 内存：2048 高度 × 128 section/区块，服务端建议 `-Xmx4G`；2 GiB 堆在 forceload
     150+ 区块并保存时可能 OOM（与物理模组无关）。

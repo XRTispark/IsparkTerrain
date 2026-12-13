@@ -1377,3 +1377,31 @@ python3 tools/scan_biomes.py --world run/world-hm --chunk-x -10 --chunk-z -34 --
 `locate structure`/`locate biome` 时会 OOM（保存阶段 `PalettedContainer.pack`）。
 这是测试环境（3.9 GiB 总内存 + Gradle）限制，不是生成器泄漏；正常视距下建议服务端
 `-Xmx4G`，本机验证改用 25–81 区块。
+
+### 12.7 v0.5.1 洞穴修复
+
+0.5.0 发布后发现两个问题，0.5.1 已修：
+
+1. **洞穴全灌水**：`generate()` 原来对所有 `y <= waterLevel` 的洞穴填水，导致海平面
+   以下洞穴（以及 deep_dark）被水淹没，sculk 悬在水中。现在只对 `y > surface` 填水；
+   `caves.legacy_flooded`（旧世界缺省 true）保留 0.5.0 行为，新世界 JSON 写 false。
+   同时 `cave` 判定增加 `y > bedrockTop`，基岩不再被挖穿。
+2. **洞穴群系不出现**：放宽 `lush_caves`（温度 -0.5..0.6、湿度 0.35..1）和
+   `dripstone_caves`（温度 0.4..1、湿度 0.25..1）参数后仍为 0，因此在 `applyDeepDark`
+   之前增加 `applyCaveBiomes`：对 `surface-221 < y < surface-8` 的**空气**格子，用
+   3D 噪声 + 温度写入 lush/dripstone；deep_dark 之后覆盖深部，顺序不能反。
+3. **特殊地表**：`Surface.Blocks` 增加 `mycelium`/`podzol`/`red_sand`，`buildSurface`
+   按群系路径选择；旧存档缺字段时走默认值。
+
+回归（`tools/check_caves.py`，130 个 full 区块，seed 12345）：
+
+```
+highland air  (< y=150): 2,514,587
+highland water(< y=150): 369  (0.015%)
+bottom-layer non-bedrock: 0
+cave biome cells: {'lush_caves': 14488, 'dripstone_caves': 563}
+check_caves: PASSED
+```
+
+洞穴特征方块实测：`moss_block` 170、`azalea` 45、`flowering_azalea` 40、
+`glow_lichen` 351、`pointed_dripstone` 34、`dripstone_block` 17。

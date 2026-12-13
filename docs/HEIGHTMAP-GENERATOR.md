@@ -89,6 +89,9 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | `cheese_scale` / `cheese_threshold` | 0.0045 / 0.58 | 大空腔（cheese） |
 | `spaghetti_scale` / `spaghetti_threshold` | 0.006 / 0.12 | 隧道（两条 3D 噪声的等值线） |
 | `surface_clearance` | 8 | 地表以下多少格内不挖，保证地表完整、`getBaseHeight` 可信 |
+| `legacy_flooded` | true（旧存档缺省） | 0.5.0 兼容：为 true 时海平面以下洞穴仍灌水；新世界 JSON 写 false |
+| `aquifers` | false | 开启后按 `aquifer_threshold` 在部分洞穴生成地下水，默认关闭以保证洞穴可走 |
+| `aquifer_threshold` | 0.72 | 3D 噪声高于该值才灌水；越大水越少 |
 
 ### 2.6 `surface`
 
@@ -99,7 +102,7 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | `snow_temperature` | 0.15 | 群系基础温度低于该值铺雪 |
 | `snow_line` | 620 | 海拔高于该值铺雪 |
 | `slope_stone` | 6 | 相邻列高差大于该值时露石（陡坡不铺草） |
-| `blocks` | 见 JSON | 可替换 stone/deepslate/bedrock/water/lava/grass/dirt/sand/gravel/sandstone/terracotta/snow 的方块 id |
+| `blocks` | 见 JSON | 可替换 stone/deepslate/bedrock/water/lava/grass/dirt/sand/gravel/sandstone/terracotta/snow/mycelium/podzol/red_sand 的方块 id |
 
 ### 2.7 `deep_dark`
 
@@ -122,6 +125,11 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 
 `deep_dark` 另外由 `applyDeepDark` 后处理：每列从 `地表 − depth` 往下统一写 `deep_dark`，
 量化到 4 格；实测顶端 = 地表 −221（±4 量化）。
+
+洞穴群系由 `applyCaveBiomes` 在 `applyDeepDark` 之前 stamp：只对
+`地表 − deep_dark.depth < y < 地表 − surface_clearance` 的**空气**格子，用 3D 噪声和
+温度写入 `lush_caves`/`dripstone_caves`；因此洞穴生态不依赖 multi_noise 是否恰好选中，
+同时不会覆盖深暗层。
 
 ## 4. 完整重塑示例（9216 列，seed 12345）
 
@@ -160,6 +168,7 @@ python tools/heightmap_probe.py --grid 96 --spacing 128 --seed 12345 \
   按网格采样 `ColumnInfo`，输出 CSV + p50/p90/p99/max/河流占比。
 - `tools/column_surface.py`：已修负数区块坐标索引（旧版会把不同 region 的同索引区块互相覆盖）。
 - `tools/decode_column.py` / `scan_biomes.py`：逐列看方块与群系。
+- `tools/check_caves.py`：洞穴回归门槛（高地洞穴水占比 <1%、底部非基岩 0、洞穴群系 >0）。
 
 ## 7. 已知限制
 

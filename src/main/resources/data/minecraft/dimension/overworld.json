@@ -47,7 +47,10 @@
         "cheese_threshold": 0.58,
         "spaghetti_scale": 0.006,
         "spaghetti_threshold": 0.12,
-        "surface_clearance": 8
+        "surface_clearance": 8,
+        "legacy_flooded": false,
+        "aquifers": false,
+        "aquifer_threshold": 0.72
       },
       "surface": {
         "enabled": true,
@@ -68,7 +71,10 @@
           "gravel": "minecraft:gravel",
           "sandstone": "minecraft:sandstone",
           "terracotta": "minecraft:terracotta",
-          "snow": "minecraft:snow_block"
+          "snow": "minecraft:snow_block",
+          "mycelium": "minecraft:mycelium",
+          "podzol": "minecraft:podzol",
+          "red_sand": "minecraft:red_sand"
         }
       },
       "deep_dark": {
@@ -3594,11 +3600,11 @@
           "biome": "minecraft:lush_caves",
           "parameters": {
             "temperature": [
-              -0.1,
-              0.5
+              -0.5,
+              0.6
             ],
             "humidity": [
-              0.8,
+              0.35,
               1
             ],
             "continentalness": [
@@ -3624,11 +3630,11 @@
           "biome": "minecraft:dripstone_caves",
           "parameters": {
             "temperature": [
-              0.5,
+              0.4,
               1
             ],
             "humidity": [
-              0.6,
+              0.25,
               1
             ],
             "continentalness": [

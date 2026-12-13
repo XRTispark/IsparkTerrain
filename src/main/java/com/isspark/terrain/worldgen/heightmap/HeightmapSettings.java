@@ -145,10 +145,13 @@ public record HeightmapSettings(
             double cheeseThreshold,
             double spaghettiScale,
             double spaghettiThreshold,
-            int surfaceClearance) {
+            int surfaceClearance,
+            boolean legacyFlooded,
+            boolean aquifers,
+            double aquiferThreshold) {
 
         public static final Caves DEFAULT = new Caves(
-                true, 0.0045, 0.58, 0.006, 0.12, 8);
+                true, 0.0045, 0.58, 0.006, 0.12, 8, true, false, 0.72);
 
         public static final Codec<Caves> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.BOOL.optionalFieldOf("enabled", true).forGetter(Caves::enabled),
@@ -158,7 +161,14 @@ public record HeightmapSettings(
                 Codec.DOUBLE.optionalFieldOf("spaghetti_threshold", 0.12)
                         .forGetter(Caves::spaghettiThreshold),
                 Codec.intRange(0, 64).optionalFieldOf("surface_clearance", 8)
-                        .forGetter(Caves::surfaceClearance)
+                        .forGetter(Caves::surfaceClearance),
+                // 0.5.0 worlds have no legacy_flooded field and must keep the old
+                // all-caves-flooded behaviour at their chunk borders. New world
+                // JSON sets this to false.
+                Codec.BOOL.optionalFieldOf("legacy_flooded", true).forGetter(Caves::legacyFlooded),
+                Codec.BOOL.optionalFieldOf("aquifers", false).forGetter(Caves::aquifers),
+                Codec.DOUBLE.optionalFieldOf("aquifer_threshold", 0.72)
+                        .forGetter(Caves::aquiferThreshold)
         ).apply(instance, Caves::new));
     }
 
@@ -197,12 +207,16 @@ public record HeightmapSettings(
                 ResourceLocation gravel,
                 ResourceLocation sandstone,
                 ResourceLocation terracotta,
-                ResourceLocation snow) {
+                ResourceLocation snow,
+                ResourceLocation mycelium,
+                ResourceLocation podzol,
+                ResourceLocation redSand) {
 
             public static final Blocks DEFAULT = new Blocks(
                     id("stone"), id("deepslate"), id("bedrock"), id("water"), id("lava"),
                     id("grass_block"), id("dirt"), id("sand"), id("gravel"),
-                    id("sandstone"), id("terracotta"), id("snow_block"));
+                    id("sandstone"), id("terracotta"), id("snow_block"),
+                    id("mycelium"), id("podzol"), id("red_sand"));
 
             public static final Codec<Blocks> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                     ResourceLocation.CODEC.optionalFieldOf("stone", id("stone")).forGetter(Blocks::stone),
@@ -222,7 +236,13 @@ public record HeightmapSettings(
                     ResourceLocation.CODEC.optionalFieldOf("terracotta", id("terracotta"))
                             .forGetter(Blocks::terracotta),
                     ResourceLocation.CODEC.optionalFieldOf("snow", id("snow_block"))
-                            .forGetter(Blocks::snow)
+                            .forGetter(Blocks::snow),
+                    ResourceLocation.CODEC.optionalFieldOf("mycelium", id("mycelium"))
+                            .forGetter(Blocks::mycelium),
+                    ResourceLocation.CODEC.optionalFieldOf("podzol", id("podzol"))
+                            .forGetter(Blocks::podzol),
+                    ResourceLocation.CODEC.optionalFieldOf("red_sand", id("red_sand"))
+                            .forGetter(Blocks::redSand)
             ).apply(instance, Blocks::new));
 
             private static ResourceLocation id(String path) {

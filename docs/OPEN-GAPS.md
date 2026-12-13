@@ -2,7 +2,7 @@
 
 > 未解决的项在"归属"列写明状态；已关闭的保留一行证据，方便追溯。
 > 证据全部是本仓库实测值（seed 12345，96×96 网格 @128，origin -6144,-6144，9216 列；
-> 结构与瀑布为 `runServer` 全新世界的区块解码）。最后更新：2026-12-13（v0.5.0）。
+> 结构与瀑布为 `runServer` 全新世界的区块解码）。最后更新：2026-12-13（v0.5.1）。
 >
 > **v0.5.0 起主世界换成自定义 `issparkterrain:heightmap` 生成器**（见
 > `docs/HEIGHTMAP-GENERATOR.md`）。下面 G1/G2/G3/G7/G9/G10–G13 是针对旧
@@ -22,17 +22,27 @@
 | 原版 carver / surface_rule 数据包 | ⚠️ 不生效：洞穴和表层由生成器参数接管；退回 `minecraft:noise` 可恢复 |
 | 内存 | ⚠️ 2048 高度 × 128 section/区块；服务端建议 `-Xmx4G`，2 GiB 堆在 150+ 区块 + locate 时会 OOM |
 
-## 0.1 v0.5.0 实测新发现（未修）
+## 0.1 v0.5.1 已修 / 仍待验证
 
-以下三项是 0.5.0 发布后对 `run/world-hm`（seed 12345，256 个 `full` 区块）做区块解码时发现的，
-**尚未修复**，优先级高于第 1 节的旧管线记录。
+0.5.1 已修复 0.5.0 发布后发现的两个洞穴问题；下列 N3/N4 仍待处理。
 
-| 编号 | 项 | 证据 | 影响 | 建议 |
+| 编号 | 项 | 状态 / 证据 | 影响 | 后续 |
 |---|---|---|---|---|
-| N1 | **海平面以下洞穴全部灌水** | 256 个 full 区块：陆地列（地表 >100）在 y<100 的水块 **7,737,336** 个，同范围 `cave_air` 为 **0**；样本 `(127,0)` 地表 339，y=105..90 是 water，中间夹 `sculk`/`sculk_vein` | 地下洞穴和 deep_dark 被水淹没，sculk 悬在水中；存档更大、内存更高，洞穴不可探索 | `generate()` 里水面填充只对 `y > surface` 生效（海洋/河流），洞穴留空气；或加 `caves.aquifers` 开关 |
-| N2 | **洞穴群系几乎不出现** | 同一批 256 个 full 区块：`lush_caves` / `dripstone_caves` 均为 **0 个 biome cell**；地下主要是 forest/taiga/savanna + `deep_dark` | 洞穴生态单一；与 N1 叠加后更明显 | 在 deep_dark pass 前加洞穴群系 pass，或放宽洞穴群系的 temperature/humidity 区间 |
+| N1 | **海平面以下洞穴全部灌水** → ✅ **0.5.1 已修** | 新世界 130 个 full 区块：高地（地表 >200）y<150 空气 **2,514,587**、水 **369（0.015%）**；旧版样本 `(127,0)` 的 y=105..90 water + sculk 已不再出现；底部非基岩 **0** | 洞穴可探索、deep_dark 不再被水淹；`check_caves` 通过 | 已关闭（`caves.legacy_flooded=false`；旧 0.5.0 世界缺省 true 保持旧行为） |
+| N2 | **洞穴群系几乎不出现** → ✅ **0.5.1 已修** | 同一批 130 个 full 区块：`lush_caves` **14,488**、`dripstone_caves` **563** 个 biome cell；洞穴特征 `moss_block` 170、`azalea` 45、`glow_lichen` 351、`pointed_dripstone` 34 | 洞穴生态恢复，繁茂/滴水石洞穴可见 | 已关闭（放宽气候参数 + `applyCaveBiomes` pass） |
 | N3 | 出生点与结构只验证了一部分 | 本 seed 出生点 `(30,166,13)` 落在海平面石岸，安全；stronghold/mineshaft 已实测；海底神殿/试炼密室/远古城市/村庄未验证 | 不同 seed 可能出生在水下；未验证结构可能埋入或悬空 | 逐结构 `locate structure` + 区块解码；出生点按 seed 抽查 |
 | N4 | 旧存档不会切换生成器 | `level.dat` 的 `WorldGenSettings.dimensions.minecraft:overworld.generator.type` 已写入 `issparkterrain:heightmap`；已有 0.4.x 世界保留 `minecraft:noise` | 升级后旧世界地形不变，需开新世界才能看到高度图地形 | 发布说明已提示；若要做旧世界迁移，需要额外的重生成工具 |
+
+### 0.2 仍存在的设计限制（未修）
+
+| 项 | 说明 |
+|---|---|
+| 原版 `carver` / `surface_rule` 数据包 | 不生效；洞穴/表层由生成器参数接管 |
+| 河流 | 噪声等值线刻槽，无汇流累积，宽度/深度基本恒定 |
+| 特殊群系 | 蘑菇岛/恶地/原始针叶林已做基础表层；樱花林、繁茂洞穴的完整原版地表规则未逐一复刻 |
+| DH / Voxy | 未实机（无 GPU）；自定义 `ChunkGenerator` 的 LOD 支持待客户端确认 |
+| 真实物理 Pro | 未实机；代码层面无冲突，建议限制物理模拟距离并给服务端 `-Xmx4G` |
+| 内存 | 2048 高度 × 128 section/区块；2 GiB 堆在 150+ 区块 + locate 时仍可能 OOM |
 
 ***
 

@@ -10,6 +10,23 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 > 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
 > 本 README 面向使用者。
 
+## v0.5.1 更新（2026-12）
+
+修复 v0.5.0 发布后发现的两个洞穴问题，并增强洞穴与特殊群系的现实观感：
+
+- **洞穴不再被水灌满**：水面只填地表以上（海洋/河流/低洼盆地），洞穴默认留空气；新增
+  `caves.aquifers`（默认关闭）生成少量地下水，`caves.legacy_flooded` 保证 0.5.0 旧世界
+  边界行为不变。基岩层也不会再被洞穴挖穿。
+- **洞穴群系生效**：放宽 `lush_caves`/`dripstone_caves` 气候参数，并增加洞穴群系 pass，
+  把繁茂/滴水石群系写入真实洞穴空气；实测 130 个 full 区块中 `lush_caves` 14,488 格、
+  `dripstone_caves` 563 格，洞穴里能看到苔藓、杜鹃、发光地衣和滴水石。
+- **特殊地表**：蘑菇岛用菌丝、恶地用红沙+陶瓦、原始云杉/松林用灰化土。
+- **回归工具**：`python3 tools/check_caves.py --world run/world-hm`，门槛为高地洞穴水
+  占比 <1%、底部非基岩 0、洞穴群系 >0。
+
+实测（seed 12345，130 个 full 区块）：高地（地表>200）y<150 的空气 2,514,587 格、
+水 369 格（0.015%）；底部非基岩 0；`check_caves: PASSED`。
+
 ## v0.5.0 更新（2026-12）
 
 主世界换成**完全自定义的 `issparkterrain:heightmap` ChunkGenerator**：地形不再由原版

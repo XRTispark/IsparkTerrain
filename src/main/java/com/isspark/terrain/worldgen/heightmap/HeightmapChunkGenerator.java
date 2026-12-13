@@ -234,7 +234,8 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                 int top = Math.max(surface, waterLevel);
                 for (int y = minY; y <= top; y++) {
                     BlockState state;
-                    boolean cave = caveGrid != null && y <= surface
+                    boolean cave = caveGrid != null && y > bedrockTop
+                            && y <= surface
                             && isCave(caveGrid, ySamples, lx, y, lz, surface);
                     if (y <= surface && !cave) {
                         if (y < bedrockTop) {
@@ -248,7 +249,17 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                         }
                     } else if (y <= settings.lavaLevel()) {
                         state = lava;
-                    } else if (y <= waterLevel) {
+                    } else if (y > surface && y <= waterLevel) {
+                        // Surface water only: ocean, river, or a basin below sea level.
+                        state = water;
+                    } else if (settings.caves().legacyFlooded()
+                            && y < surface && y <= waterLevel) {
+                        // 0.5.0 compatibility: old worlds flooded every cave below sea level.
+                        state = water;
+                    } else if (settings.caves().aquifers()
+                            && y < surface && y <= waterLevel
+                            && aquiferAt(baseX + lx, y, baseZ + lz)) {
+                        // Sparse underground water, opt-in so caves stay walkable by default.
                         state = water;
                     } else {
                         continue;
@@ -257,7 +268,95 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                 }
             }
         }
+        applyCaveBiomes(chunk);
         applyDeepDark(chunk);
+    }
+
+    /**
+     * Stamps lush/dripstone cave biomes into underground air cells. The
+     * multi_noise parameter set alone leaves large underground volumes on the
+     * surface biome because its cave points occupy a narrow climate corner; this
+     * pass guarantees that actual cave air gets a cave biome.
+     */
+    private void applyCaveBiomes(ChunkAccess chunk) {
+        HeightmapSettings.Caves caves = settings.caves();
+        if (!caves.enabled()) {
+            return;
+        }
+        Holder<Biome> lush = findBiome("lush_caves");
+        Holder<Biome> dripstone = findBiome("dripstone_caves");
+        if (lush == null && dripstone == null) {
+            return;
+        }
+        LevelChunkSection[] sections = chunk.getSections();
+        if (sections.length == 0) {
+            return;
+        }
+        int minQy = chunk.getMinSectionY() * 4;
+        int totalQy = sections.length * 4;
+        @SuppressWarnings("unchecked")
+        Holder<Biome>[] original = new Holder[totalQy * 16];
+        for (int si = 0; si < sections.length; si++) {
+            LevelChunkSection section = sections[si];
+            for (int y = 0; y < 4; y++) {
+                int row = (si * 4 + y) * 16;
+                for (int x = 0; x < 4; x++) {
+                    for (int z = 0; z < 4; z++) {
+                        original[row + x * 4 + z] = section.getNoiseBiome(x, y, z);
+                    }
+                }
+            }
+        }
+
+        int baseX = chunk.getPos().getMinBlockX();
+        int baseZ = chunk.getPos().getMinBlockZ();
+        int[] surface = new int[16];
+        for (int qx = 0; qx < 4; qx++) {
+            for (int qz = 0; qz < 4; qz++) {
+                surface[qx * 4 + qz] = surfaceHeight(baseX + qx * 4 + 2, baseZ + qz * 4 + 2);
+            }
+        }
+        for (int si = 0; si < sections.length; si++) {
+            int baseQy = minQy + si * 4;
+            sections[si].fillBiomesFromNoise((qx, qy, qz, sampler) -> {
+                int y = qy * 4 + 2;
+                int top = surface[qx * 4 + qz];
+                if (y >= top - caves.surfaceClearance()
+                        || y <= top - settings.deepDark().depth()) {
+                    // Near-surface and deep_dark bands keep their own biomes.
+                    return original[(qy - minQy) * 16 + qx * 4 + qz];
+                }
+                int x = baseX + qx * 4 + 2;
+                int z = baseZ + qz * 4 + 2;
+                if (!chunk.getBlockState(new net.minecraft.core.BlockPos(x, y, z)).isAir()) {
+                    return original[(qy - minQy) * 16 + qx * 4 + qz];
+                }
+                double value = noises().caveCheese.noise3(x * 0.006, y * 0.012, z * 0.006);
+                double temperature = columnInfo(x, z).temperature();
+                if (value > 0.18 && temperature > -0.5 && temperature < 0.6 && lush != null) {
+                    return lush;
+                }
+                if (value < -0.18 && temperature > 0.4 && dripstone != null) {
+                    return dripstone;
+                }
+                return original[(qy - minQy) * 16 + qx * 4 + qz];
+            }, null, 0, baseQy, 0);
+        }
+    }
+
+    private Holder<Biome> findBiome(String path) {
+        return getBiomeSource().possibleBiomes().stream()
+                .filter(holder -> holder.unwrapKey()
+                        .map(key -> path.equals(key.location().getPath()))
+                        .orElse(false))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Sparse, deterministic underground water pockets (opt-in via caves.aquifers). */
+    private boolean aquiferAt(int x, int y, int z) {
+        return noises().caveCheese.noise3(x * 0.012, y * 0.012, z * 0.012)
+                > settings.caves().aquiferThreshold();
     }
 
     /**
@@ -428,6 +527,9 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         BlockState sandstone = blocks.state(blocks.sandstone());
         BlockState terracotta = blocks.state(blocks.terracotta());
         BlockState snow = blocks.state(blocks.snow());
+        BlockState mycelium = blocks.state(blocks.mycelium());
+        BlockState podzol = blocks.state(blocks.podzol());
+        BlockState redSand = blocks.state(blocks.redSand());
 
         int baseX = chunk.getPos().getMinBlockX();
         int baseZ = chunk.getPos().getMinBlockZ();
@@ -452,9 +554,16 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                 BlockState top;
                 BlockState filler;
                 boolean ocean = path.contains("ocean") || path.contains("river") || path.contains("beach");
-                if (path.contains("badlands")) {
-                    top = terracotta;
+                if (path.contains("mushroom")) {
+                    top = mycelium;
+                    filler = dirt;
+                } else if (path.contains("badlands")) {
+                    top = redSand;
                     filler = terracotta;
+                } else if (path.contains("old_growth")
+                        && (path.contains("spruce") || path.contains("pine"))) {
+                    top = podzol;
+                    filler = dirt;
                 } else if (path.contains("desert")) {
                     top = sand;
                     filler = sandstone;
