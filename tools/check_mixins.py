@@ -26,6 +26,7 @@ import zipfile
 PROJECT = pathlib.Path(__file__).resolve().parent.parent
 LIB_DIR = PROJECT / "build" / "libs"
 MIXINS_JSON = PROJECT / "src/main/resources/issparkterrain.mixins.json"
+CLIENT_MIXINS_JSON = PROJECT / "src/client/resources/issparkterrain.client.mixins.json"
 
 # mixin class -> intermediary method ids that must appear in its bytecode
 EXPECTED: dict[str, set[str]] = {
@@ -35,6 +36,7 @@ EXPECTED: dict[str, set[str]] = {
     "StrongholdPlacementMixin": {"method_38716", "method_41691"},
     "SurfaceSystemBandMixin": {"method_39103"},
     "NoiseBasedChunkGeneratorMixin": {"method_9564"},
+    "CloudHeightMixin": {"method_62168"},
 }
 
 MID_RE = re.compile(rb"method_\d+")
@@ -51,6 +53,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--jar", default=None, help="jar to inspect (default: newest build/libs)")
     ap.add_argument("--mixin-json", default=str(MIXINS_JSON))
+    ap.add_argument("--client-mixin-json", default=str(CLIENT_MIXINS_JSON))
     args = ap.parse_args()
 
     jar = pathlib.Path(args.jar) if args.jar else newest_jar()
@@ -58,29 +61,35 @@ def main() -> int:
         print("check_mixins: SKIP (no build/libs/issparkterrain-*.jar; run the build first)")
         return 0
 
-    config = json.loads(pathlib.Path(args.mixin_json).read_text(encoding="utf-8"))
-    package = config["package"].replace(".", "/")
-    declared = list(config.get("mixins", [])) + list(config.get("client", []))
-
+    configs = [
+        pathlib.Path(args.mixin_json),
+        pathlib.Path(args.client_mixin_json),
+    ]
+    declared: list[str] = []
     problems: list[str] = []
     with zipfile.ZipFile(jar) as zf:
         present = set(zf.namelist())
-        for name in declared:
-            entry = f"{package}/{name}.class"
-            if entry not in present:
-                problems.append(f"{name}: class missing from {jar.name}")
-                continue
-            blob = zf.read(entry)
-            ids = {m.decode() for m in MID_RE.findall(blob)}
-            need = EXPECTED.get(name, set())
-            missing = need - ids
-            if missing:
-                problems.append(f"{name}: not remapped, missing {sorted(missing)}")
-            else:
-                print(f"  ok    {name}  ({len(ids)} intermediary id(s))")
+        for cfg in configs:
+            config = json.loads(cfg.read_text(encoding="utf-8"))
+            package = config["package"].replace(".", "/")
+            names = list(config.get("mixins", [])) + list(config.get("client", []))
+            declared.extend(names)
+            for name in names:
+                entry = f"{package}/{name}.class"
+                if entry not in present:
+                    problems.append(f"{name}: class missing from {jar.name}")
+                    continue
+                blob = zf.read(entry)
+                ids = {m.decode() for m in MID_RE.findall(blob)}
+                need = EXPECTED.get(name, set())
+                missing = need - ids
+                if missing:
+                    problems.append(f"{name}: not remapped, missing {sorted(missing)}")
+                else:
+                    print(f"  ok    {name}  ({len(ids)} intermediary id(s))")
         for name in EXPECTED:
             if name not in declared:
-                problems.append(f"{name}: expected by checker but absent from mixins.json")
+                problems.append(f"{name}: expected by checker but absent from mixin configs")
 
     print()
     if problems:

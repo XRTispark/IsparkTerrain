@@ -10,6 +10,28 @@ v0.5.0 起主世界由自定义 `issparkterrain:heightmap` 生成器负责（岩
 生成器内按参数写）；退回 `minecraft:noise` 时，`NoiseBasedChunkGeneratorMixin` 仍会把
 流体线重锚到 `min_y + 10`。
 
+云层高度**不在** `dimension_type` 里：1.21.4 没有 `cloud_height` 字段（1.21.6 才加入）。
+本模组用客户端 Mixin 把主世界云层从原版 Y=192 抬到 **Y=1024**，见下节。
+
+## 光影 / Iris / Oculus
+
+- 云层：原版 1.21.4 的云平面固定 Y≈192，在 2048 容器里会压在山脚（默认地形 p99≈967、
+  峰顶≈1299）。本模组在客户端 `CloudRenderer.render(...)` 的 `cloudHeight` 参数上做
+  `@ModifyVariable` 覆盖为 **1024**，**只对 `min_y=-512 && height=2048` 的维度生效**，
+  下界/末地保持原版。
+- 调整：`-Dissparkterrain.cloudHeight=1024`（任意浮点，超出 `(minY, maxY)` 时自动忽略）；
+  `-Dissparkterrain.cloudHeight=0` 关闭覆盖，回到原版 192。客户端启动日志会打印
+  `Cloud height override: 1024.0 (property issparkterrain.cloudHeight)`。
+- 声明：`fabric.mod.json` 的 `suggests` 已列出 `iris`（Fabric 端；Oculus 是 Forge/NeoForge
+  分支，不声明）。本模组**不引入** Iris API 依赖，只改原版渲染路径的参数。
+- Iris 1.8.x（1.21.4）支持扩展高度容器；更旧的版本若只渲染 `-64..320`，请先升级 Iris。
+- 阴影距离建议 128–192：2048 容器的高落差会把阴影贴图拉稀，靠近高峰时云影/体积云容易出
+  伪影，先降 shadow distance 再排查。
+- **若 shaderpack 自己绘制云**（自带云渲染管线、不经过 `CloudRenderer`），上面这个覆盖不会生效
+  ——这不是 bug：改用原版云，或在 shaderpack 配置里调云层高度。官方原版路径与部分光影的
+  组合**未实机验证（本机无 GPU）**。
+
+
 ## Distant Horizons
 
 - 声明：`fabric.mod.json` 的 `suggests` 里已列出 `distanthorizons`（不强制依赖）。
@@ -58,6 +80,7 @@ v0.5.0 起主世界由自定义 `issparkterrain:heightmap` 生成器负责（岩
 | 模组/场景 | 状态 | 说明 |
 |---|---|---|
 | `modmenu` | 已声明 | 仅用于配置界面入口，无交互 |
+| 光影 / Iris（`iris`） | 已声明，未实机 | 云层由客户端 Mixin 抬到 Y=1024（`-Dissparkterrain.cloudHeight` 可调，0 关闭）；shaderpack 自带云可能绕过（见上节） |
 | 真实物理 Pro / `physicsmod` | 已声明，未实机 | 无加载冲突；v0.5.0 高度图地形天然无浮空薄壳；2048 容器落差大，建议限制物理模组的"最大影响高度"（见上节） |
 | 结构类模组 | 已实测矿井/要塞 | 本模组用 `StructureY.placeAtAnchor` + 生成器 `getBaseHeight` 把矿井/要塞锚到本地地表下 40/96 格；其它结构模组若自己算 Y，可能与本容器不匹配 |
 | 旧区块密度混合 | 自动退回原版 | preliminary surface 缓存只在 `Blender.empty()`（没有与旧区块混合）时启用，接缝处行为与不装缓存完全一致 |

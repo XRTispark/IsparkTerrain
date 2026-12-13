@@ -21,6 +21,8 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 - 行为保持：53 个群系的表层规则与 0.5.1 逐群系比对一致；寒冷群系显式注册为 `SNOW`，
   与原先由温度触发的雪面等价。
 - 不改高度场、河流、洞穴算法，也不注册 Minecraft `Structure`（`/locate structure` 行为不变）。
+- 主世界云层抬到 **Y=1024**（客户端 Mixin，1.21.4 的 dimension_type 没有 `cloud_height` 字段；
+  `-Dissparkterrain.cloudHeight` 可调、`0` 关闭），Iris/Oculus 设置见 [docs/COMPAT.md](docs/COMPAT.md)。
 
 新增文件位于 `src/main/java/com/isspark/terrain/worldgen/terrain/`。
 

@@ -38,6 +38,7 @@
     "modmenu": "*",
     "distanthorizons": "*",
     "voxy": "*",
-    "physicsmod": "*"
+    "physicsmod": "*",
+    "iris": "*"
   }
 }
