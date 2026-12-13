@@ -1,5 +1,6 @@
 package com.isspark.terrain.worldgen;
 
+import com.isspark.terrain.config.IsparkConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -41,8 +42,6 @@ import net.minecraft.world.level.chunk.ChunkAccess;
  */
 public final class ShellCleaner {
 
-    private static final boolean ENABLED =
-            !"false".equalsIgnoreCase(System.getProperty("issparkterrain.cleanShells", "true"));
     private static final int MAX_SHELL =
             Integer.getInteger("issparkterrain.shell.maxThickness", 63);
     private static final int MIN_GAP =
@@ -54,12 +53,12 @@ public final class ShellCleaner {
     }
 
     public static boolean enabled() {
-        return ENABLED;
+        return IsparkConfig.get().cleanShells();
     }
 
     /** @return the same chunk, with floating thin shells removed. */
     public static ChunkAccess clean(ChunkAccess chunk, int seaLevel) {
-        if (!ENABLED) {
+        if (!enabled()) {
             return chunk;
         }
         int maxY = chunk.getMaxY();

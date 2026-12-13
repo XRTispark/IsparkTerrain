@@ -2,6 +2,7 @@ package com.isspark.terrain.worldgen.heightmap;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.isspark.terrain.config.IsparkConfig;
 import com.isspark.terrain.worldgen.terrain.SurfaceKind;
 import com.isspark.terrain.worldgen.terrain.TerrainType;
 import com.isspark.terrain.worldgen.terrain.TerrainTypes;
@@ -83,7 +84,12 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
 
     public HeightmapChunkGenerator(HeightmapSettings settings, BiomeSource biomeSource) {
         super(biomeSource);
-        this.settings = settings;
+        // Terrain overrides only apply to a world that does not exist yet: an existing
+        // world already serialised its settings into level.dat, and swapping them here
+        // would leave a seam between old and newly generated chunks.
+        this.settings = IsparkConfig.existingWorld()
+                ? settings
+                : IsparkConfig.get().applyTerrainOverrides(settings);
     }
 
     public HeightmapSettings settings() {

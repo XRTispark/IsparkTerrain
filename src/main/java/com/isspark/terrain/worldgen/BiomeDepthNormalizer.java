@@ -1,5 +1,6 @@
 package com.isspark.terrain.worldgen;
 
+import com.isspark.terrain.config.IsparkConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
@@ -34,24 +35,21 @@ import java.util.Arrays;
  */
 public final class BiomeDepthNormalizer {
 
-    private static final boolean ENABLED =
-            !"false".equalsIgnoreCase(System.getProperty("issparkterrain.normalizeDeepDark", "true"));
-    private static final int TARGET_DEPTH =
-            Integer.getInteger("issparkterrain.deepDark.depth", 221);
     private static final int NONE = Integer.MIN_VALUE;
 
     private BiomeDepthNormalizer() {
     }
 
     public static boolean enabled() {
-        return ENABLED;
+        return IsparkConfig.get().normalizeDeepDark();
     }
 
     /** @return the same chunk, with {@code deep_dark} re-anchored to the local surface. */
     public static ChunkAccess normalize(ChunkAccess chunk, int minY) {
-        if (!ENABLED) {
+        if (!enabled()) {
             return chunk;
         }
+        int targetDepth = IsparkConfig.get().deepDarkDepth();
         LevelChunkSection[] sections = chunk.getSections();
         if (sections.length == 0) {
             return chunk;
@@ -82,7 +80,7 @@ public final class BiomeDepthNormalizer {
                 if (top == NONE) {
                     continue;
                 }
-                qLimit[qx * 4 + qz] = Math.floorDiv(top - TARGET_DEPTH, 4);
+                qLimit[qx * 4 + qz] = Math.floorDiv(top - targetDepth, 4);
             }
         }
         if (deepDark == null) {

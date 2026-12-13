@@ -79,9 +79,26 @@ v0.5.0 起主世界由自定义 `issparkterrain:heightmap` 生成器负责（岩
 
 | 模组/场景 | 状态 | 说明 |
 |---|---|---|
-| `modmenu` | 已声明 | 仅用于配置界面入口，无交互 |
+| `modmenu` | 已声明 | 设置页入口（v0.8.0 起真正可用）；未安装时可用 `/issparkterrain config` |
 | 光影 / Iris（`iris`） | 已声明，未实机 | 云层由客户端 Mixin 抬到 Y=1024（`-Dissparkterrain.cloudHeight` 可调，0 关闭）；shaderpack 自带云可能绕过（见上节） |
 | 真实物理 Pro / `physicsmod` | 已声明，未实机 | 无加载冲突；v0.5.0 高度图地形天然无浮空薄壳；2048 容器落差大，建议限制物理模组的"最大影响高度"（见上节） |
 | 结构类模组 | 已实测矿井/要塞 | 本模组用 `StructureY.placeAtAnchor` + 生成器 `getBaseHeight` 把矿井/要塞锚到本地地表下 40/96 格；其它结构模组若自己算 Y，可能与本容器不匹配 |
 | 旧区块密度混合 | 自动退回原版 | preliminary surface 缓存只在 `Blender.empty()`（没有与旧区块混合）时启用，接缝处行为与不装缓存完全一致 |
 | 关闭新增优化 | — | 旧管线：`-Dissparkterrain.surface.cache=0`、`cleanShells=false`；自定义生成器：`settings.caves.enabled`、`settings.deep_dark.normalize` |
+
+## 配置（`config/issparkterrain.json`）
+
+v0.8.0 起所有可调项都有配置文件，并可从设置页修改（Mod Menu 入口或 `/issparkterrain config`）。
+
+- **优先级**：显式系统属性（`-Dissparkterrain.*`）> 配置文件 > 内置默认。原有 `-D` 开关继续有效且
+  不会被写回文件。
+- **运行时组**（`cloud_height`、`clean_shells`、`mark_river_biomes`、`normalize_deep_dark`、
+  `surface_cache_entries`、`deep_dark_depth`）：下一区块/下一帧生效，已生成区块不回改。
+- **`terrain` 段**：`overworld.json` 的 `generator.settings` 子集，**只对新建世界生效**。
+  模组在打开存档时检查 `level.dat` 是否存在：存在就完全忽略 `terrain`，保证旧世界不出现新旧区块断层。
+  合并结果会随新世界写进 `level.dat`，之后再改配置不会影响该世界。
+- **多人服务器**：地形生成在服务端，客户端设置页只写客户端配置；请直接编辑服务器端
+  `config/issparkterrain.json` 后创建新世界。云层高度是客户端渲染，客户端改即可。
+- `terrain` 合并失败（例如把 `sea_level` 调到容器外）时保留 `overworld.json` 原值并打印 warn，
+  不会崩服。
+- **设置页未实机验证**（本机无 GPU）；命令行与配置文件路径均已验证。

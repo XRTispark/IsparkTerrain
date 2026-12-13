@@ -10,6 +10,21 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 > 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
 > 本 README 面向使用者。
 
+## v0.8.0 更新（2026-12）
+
+新增**模组设置页**，把原先只能靠 `-D` 系统属性调的参数搬进 GUI，并持久化到
+`config/issparkterrain.json`：
+
+- **运行时组**（改完下一帧/下一区块生效）：云层高度、薄壳清理、河群系改写、deep_dark 归一、
+  surface 缓存上限、deep_dark 深度。
+- **地形组**（共 48 项，**仅新建世界生效**）：`overworld.json` 的 `generator.settings` 数值与开关
+  （world / continents / landform / rivers / caves / surface / deep_dark）。已存在世界不受影响，
+  因为它把自己的设置存在 `level.dat` 里。
+- 入口：装 Mod Menu 时从模组列表进入；没有 Mod Menu 时用客户端命令 `/issparkterrain config`。
+- 配置优先级：显式 `-Dissparkterrain.*` 系统属性 > `config/issparkterrain.json` > 内置默认，
+  原有启动参数与回归脚本行为不变。
+- 专用服务器：世界生成在服务端，请直接编辑服务器端 `config/issparkterrain.json`。
+
 ## v0.7.1 更新（2026-12）
 
 - 主世界云层抬到 **Y=1024**：1.21.4 的 `dimension_type` 没有 `cloud_height` 字段（1.21.6 才加入），

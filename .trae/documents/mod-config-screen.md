@@ -1,189 +1,155 @@
-# 模组设置页：可调节参数 + 持久化配置
+# 模组设置页：运行时参数 + 地形参数（新建世界生效）
 
 ## Summary
 
-为 IsparkTerrain 增加一个**客户端设置页**（零新增硬依赖），并把当前只靠 `-D` 系统属性控制的运行时开关迁移到
-`config/issparkterrain.json`。设置页可调节 6 项即时生效的参数（云层高度、3 个生成后处理开关、
-surface 缓存上限、deep_dark 深度），保存后写入配置文件；有 Mod Menu 时从模组列表进入，
-没有 Mod Menu 时用客户端命令 `/issparkterrain config` 打开。
+为 IsparkTerrain 增加**客户端设置页**（零新增硬依赖），并把原先只靠 `-D` 系统属性控制的开关迁移到
+`config/issparkterrain.json`。
 
-地形生成参数（大陆/山脊/河流/洞穴数值）**不进入本版设置页**：它们在世界创建时由
-`dimension/overworld.json` 解码并固化进 `level.dat`，运行时修改会造成新旧区块断层（见 Decisions）。
+- **运行时组**（6 项，改完下一帧/下一区块生效）：云层高度、cleanShells、markRiverBiomes、
+  normalizeDeepDark、surface 缓存上限、deep_dark 深度。
+- **地形组**（48 项，**仅新建世界生效**）：`overworld.json` 中 `generator.settings` 的全部数值与布尔参数
+  （world / continents / landform / rivers / caves / surface / deep_dark），保存为配置文件的 `terrain` 覆盖段。
+- 生效机制：`LevelStorageAccess` 构造时检测 `level.dat` 是否存在；**不存在（新世界）**才把 `terrain`
+  覆盖合并进 `HeightmapSettings`，旧世界永远走 `level.dat` 里的原值，不会产生区块断层。
+- 入口：Mod Menu（仅开发期依赖，不打包、不写 depends）+ 客户端命令 `/issparkterrain config`。
 
 ## Current State Analysis
 
-- 没有配置系统。所有开关都是 `static final` + 系统属性，启动后不可变：
-  - [ShellCleaner.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/ShellCleaner.java#L44-L49)：`ENABLED` / `MAX_SHELL` / `MIN_GAP`
-  - [RiverBiomeMarker.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/RiverBiomeMarker.java#L39-L55)：`ENABLED`
-  - [BiomeDepthNormalizer.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/BiomeDepthNormalizer.java#L35-L40)：`ENABLED` / `TARGET_DEPTH`
-  - [PreliminarySurfaceCache.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/PreliminarySurfaceCache.java#L31)：`MAX_ENTRIES`
-  - [CloudHeight.java](file:///workspace/src/client/java/com/isspark/terrain/client/CloudHeight.java#L13-L29)：`HEIGHT` 在类加载时读一次
-- 客户端入口 [IsparkTerrainClient.java](file:///workspace/src/client/java/com/isspark/terrain/client/IsparkTerrainClient.java) 只打印一行日志；`fabric.mod.json` 只有 `main` / `client` entrypoint，没有 `modmenu`。
-- [build.gradle](file:///workspace/build.gradle#L10-L13) 已配置 `maven.terraformersmc.com` 与 `maven.shedaniel.me` 仓库，但没有 modmenu / cloth 依赖。
-- `fabric.mod.json` 的 `suggests` 已声明 `modmenu: "*"`（[fabric.mod.json](file:///workspace/src/main/resources/fabric.mod.json#L38)），`COMPAT.md` 也写着"仅用于配置界面入口，无交互"——本变更就是把它变成真入口。
-- 地形参数为不可变 record：[HeightmapSettings.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/heightmap/HeightmapSettings.java#L22-L57)，
-  由 [HeightmapChunkGenerator.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/heightmap/HeightmapChunkGenerator.java#L65-L91) 在构造时持有。
-- 无测试框架（`test NO-SOURCE`），验证依赖 `tools/smoke.py`、`tools/check_mixins.py`、`gradlew build`。
+- 无配置系统，开关均为 `static final` + 系统属性：
+  [ShellCleaner.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/ShellCleaner.java#L44-L57)、
+  [RiverBiomeMarker.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/RiverBiomeMarker.java#L39-L55)、
+  [BiomeDepthNormalizer.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/BiomeDepthNormalizer.java#L35-L40)、
+  [PreliminarySurfaceCache.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/PreliminarySurfaceCache.java#L31)、
+  [CloudHeight.java](file:///workspace/src/client/java/com/isspark/terrain/client/CloudHeight.java#L13-L29)。
+- 地形参数是不可变 record [HeightmapSettings.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/heightmap/HeightmapSettings.java#L22-L280)，由
+  [HeightmapChunkGenerator.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/heightmap/HeightmapChunkGenerator.java#L65-L91) 构造时持有；
+  `overworld.json` 的 `generator.settings` 包含 `min_y/height/sea_level/lava_level/bedrock_thickness/deepslate_y`
+  与 6 个分组，共约 52 个字段（`surface.blocks` 不计入）。
+- `LevelStorageSource.LevelStorageAccess` 的包私有构造 `(LevelStorageSource, String, Path)` 在
+  `WorldLoader` 解码 generator **之前**执行，且提供 `getLevelPath(LevelResource.LEVEL_DATA_FILE)`，
+  可用来判断"世界是否已存在"。
+- 客户端只有 [IsparkTerrainClient.java](file:///workspace/src/client/java/com/isspark/terrain/client/IsparkTerrainClient.java)；
+  `fabric.mod.json` 无 `modmenu` entrypoint；`suggests` 已含 `modmenu: "*"`。
+- `build.gradle` 已有 terraformersmc 仓库；Mod Menu 1.21.4 对应 `13.0.4`。
 
 ## Decisions
 
 | 决策 | 值 | 理由 |
 |---|---|---|
-| 可调项 | 云层高度、cleanShells、markRiverBiomes、normalizeDeepDark、surface cache 上限、deep_dark 深度 | 这 6 项都能在**下一次区块生成/下一帧渲染**时读到新值，改动小且无世界损坏风险 |
-| 地形参数 | 不放进本版设置页，仅在页脚提示位置（`overworld.json` + 新建世界） | `HeightmapSettings` 已固化进 `level.dat`；在 `HeightmapChunkGenerator` 构造里强行覆盖会让旧世界的新区块用新参数，产生地形断层 |
-| UI 实现 | 自绘 `Screen`（原版 `Button` / `CycleButton` / `AbstractSliderButton`） | 项目是双端模组；Cloth Config 是 client-only，放进 `depends` 会让专用服务器因缺依赖拒绝启动，放进 `suggests` 又会在用户未装时 NoClassDefFoundError |
-| Mod Menu | `modCompileOnly` 引入 `com.terraformersmc:modmenu:13.0.4`，`fabric.mod.json` 加 `modmenu` entrypoint | 仅编译期需要 API；未安装 Mod Menu 时该 entrypoint 不会被调用，零运行时依赖 |
-| 兜底入口 | 客户端命令 `/issparkterrain config`（fabric-command-api-v2，已随 fabric-api 提供） | 不装 Mod Menu 也能进设置页 |
-| 配置优先级 | 显式系统属性 > `config/issparkterrain.json` > 内置默认 | CI/回归脚本与现有文档里的 `-D` 开关保持权威，行为不回退 |
-| 配置文件位置 | `FabricLoader.getInstance().getConfigDir()/issparkterrain.json` | Fabric 标准位置；专用服务器与客户端各自读取本机文件（文档写明多人服需改服务端） |
-| 版本 | `0.7.1` → `0.8.0` | 新增功能，不是修复 |
+| 运行时项 | 6 项，见 Summary | 下一次区块生成/下一帧渲染即可读到新值，无世界损坏风险 |
+| 地形项生效时机 | **仅新建世界** | `HeightmapSettings` 会随 generator 序列化进 `level.dat`；对旧世界注入会造成已生成/新生成区块断层 |
+| 新世界判定 | `LevelStorageAccess` 构造时 `Files.exists(getLevelPath(LEVEL_DATA_FILE))`，默认 `existingWorld=true` | 该构造早于 generator 解码，且旧世界必然有 `level.dat`；默认 true 保证"不确定时不覆盖" |
+| 覆盖存储 | 配置文件 `terrain` 段，存**与基线不同的键**（JSON 子集） | 不需要镜像 50 个 Java 字段；`overworld.json` 升级后未改项自动跟随新默认值 |
+| 合并方式 | `HeightmapSettings.CODEC` 编码 → 深度合并 JSON → 解码；失败回落原 settings 并记 warn | 复用现有 codec，无需手写 merge |
+| UI 实现 | 自绘 `Screen`：顶部 2 行 tab（Runtime/World/Continents/Landform/Rivers/Caves/Surface/DeepDark），中间 scissor 裁剪的自绘滚动区，底部 Done/Cancel/Reset | Cloth Config 是 client-only，放进 `depends` 会让专用服务器拒绝启动；自绘可零依赖 |
+| Mod Menu | `modImplementation "com.terraformersmc:modmenu:13.0.4"`，`fabric.mod.json` 加 `modmenu` entrypoint | 只参与编译/开发运行时，不打包、不写 depends；未安装时 entrypoint 不被调用 |
+| 兜底入口 | 客户端命令 `/issparkterrain config` | 不装 Mod Menu 也能进 |
+| 配置优先级 | 显式系统属性 > 配置文件 > 内置默认 | 现有 `-D` 文档与 CI 脚本行为不变 |
+| 版本 | `0.7.1` → `0.8.0` | 新增功能 |
 
 ## Proposed Changes
 
 ### 1. 新增 `src/main/java/com/isspark/terrain/config/IsparkConfig.java`
 
-单例 + Gson（Minecraft 自带 `com.google.gson`）。字段用 `volatile`，供生成线程读取。
+- 单例、`volatile` 字段、Gson 读写 `config/issparkterrain.json`：
+  `cloud_height`(float, 0–1536, 0=off)、`clean_shells`、`mark_river_biomes`、`normalize_deep_dark`、
+  `surface_cache_entries`(0–524288)、`deep_dark_depth`(16–1024)、`terrain`(JsonObject)。
+- `load()`：文件缺失时写默认文件；解析失败记 warn 并用默认；随后 `applySystemProperties()`，
+  对 6 个属性中**显式存在**者覆盖内存值且**不写回文件**。
+- `save()`：失败只记日志。
+- 基线：`classpath:/data/minecraft/dimension/overworld.json` 的 `generator.settings`，解析为 JsonObject 缓存。
+- `terrainValue(path)` / `terrainCopy()` / `setTerrain(JsonObject)`（保存时只保留与基线不同的键，深拷贝）。
+- `applyTerrainOverrides(HeightmapSettings)`：`terrain` 为空直接返回原值；否则编码→深合并→解码，
+  `DataResult` 失败时 warn + 返回原值。
+- `setExistingWorld(boolean)` / `existingWorld()`：由 Mixin 写入，默认 `true`。
+- `resetToDefaults()` 供界面 Reset。
 
-```java
-public final class IsparkConfig {
-    private static final String FILE_NAME = "issparkterrain.json";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static volatile IsparkConfig instance = new IsparkConfig();
-
-    private volatile float cloudHeight = 1024.0F;      // <= 0 关闭
-    private volatile boolean cleanShells = true;
-    private volatile boolean markRiverBiomes = true;
-    private volatile boolean normalizeDeepDark = true;
-    private volatile int surfaceCacheEntries = 1 << 18;
-    private volatile int deepDarkDepth = 221;
-}
-```
-
-行为：
-
-- `load()`：读 `config/issparkterrain.json`；文件不存在时写默认文件；解析失败打 warn 后回落默认（不覆盖损坏文件）。
-- `load()` 末尾调用 `applySystemProperties()`：对 `issparkterrain.cloudHeight`、`issparkterrain.cleanShells`、
-  `issparkterrain.markRiverBiomes`、`issparkterrain.normalizeDeepDark`、`issparkterrain.surface.cache`、
-  `issparkterrain.deepDark.depth` 中**显式存在**的属性覆盖内存值，**不写回文件**。
-- `save()`：写入配置文件，失败只打日志。
-- setter 统一 clamp：`cloudHeight` 0–1536、`surfaceCacheEntries` 0–524288、`deepDarkDepth` 16–1024。
-- JSON 键：`cloud_height`、`clean_shells`、`mark_river_biomes`、`normalize_deep_dark`、
-  `surface_cache_entries`、`deep_dark_depth`。
-- `resetToDefaults()` 供界面"重置"按钮使用（只改内存，`save()` 才落盘）。
-
-### 2. 改造 5 个现有类读取配置
+### 2. 改造现有类读配置
 
 | 文件 | 改动 |
 |---|---|
-| [ShellCleaner.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/ShellCleaner.java#L44-L57) | 删除 `ENABLED` 常量，`enabled()` 返回 `IsparkConfig.get().cleanShells()`；`MAX_SHELL` / `MIN_GAP` 保持系统属性不动 |
-| [RiverBiomeMarker.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/RiverBiomeMarker.java#L39-L55) | 删除 `ENABLED`，`enabled()` 读配置 |
-| [BiomeDepthNormalizer.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/BiomeDepthNormalizer.java#L35-L40) | 删除 `ENABLED` / `TARGET_DEPTH`，`enabled()` 与目标深度改为读配置（`normalize()` 内取一次局部变量，避免循环里反复读） |
-| [PreliminarySurfaceCache.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/PreliminarySurfaceCache.java#L31-L49) | 删除 `MAX_ENTRIES` 常量，`forState()` / `put()` 内改为 `int max = IsparkConfig.get().surfaceCacheEntries();` |
-| [CloudHeight.java](file:///workspace/src/client/java/com/isspark/terrain/client/CloudHeight.java#L13-L35) | 删除静态 `HEIGHT` 缓存，`height()` / `enabled()` 直接读配置；保留 `PROPERTY` 常量与 `DEFAULT` 供日志/文档引用 |
+| [ShellCleaner.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/ShellCleaner.java#L44-L57) | 删 `ENABLED`，`enabled()` 读配置；`MAX_SHELL`/`MIN_GAP` 保持系统属性 |
+| [RiverBiomeMarker.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/RiverBiomeMarker.java#L39-L55) | 删 `ENABLED`，`enabled()` 读配置 |
+| [BiomeDepthNormalizer.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/BiomeDepthNormalizer.java#L35-L40) | 删 `ENABLED`/`TARGET_DEPTH`，`normalize()` 开头取一次局部值 |
+| [PreliminarySurfaceCache.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/PreliminarySurfaceCache.java#L31-L49) | 删 `MAX_ENTRIES`，`forState()`/`put()` 内读配置 |
+| [CloudHeight.java](file:///workspace/src/client/java/com/isspark/terrain/client/CloudHeight.java#L13-L35) | 删静态 `HEIGHT`，`height()`/`enabled()` 读配置；保留 `PROPERTY`/`DEFAULT` 常量 |
 
-`IsparkTerrain.onInitialize()` 第一行（`LOGGER.info("IsparkTerrain initializing...")` 之前）调用
-`IsparkConfig.load()`，并追加一行 `LOGGER.info("Config: {} (cloud height {})", file, ...)`。
+`IsparkTerrain.onInitialize()` 首行调用 `IsparkConfig.load()` 并打印配置文件路径与当前值。
 
-### 3. 新增 `src/client/java/com/isspark/terrain/client/config/IsparkTerrainConfigScreen.java`
+### 3. 新世界判定 + 地形覆盖接入
 
-`extends Screen`，构造参数 `Screen parent`：
+- 新增 `src/main/java/com/isspark/terrain/mixin/LevelStorageAccessMixin.java`：
+  `@Mixin(LevelStorageSource.LevelStorageAccess.class)`，`@Inject(method = "<init>", at = @At("TAIL"))`，
+  `@Shadow public abstract Path getLevelPath(LevelResource)`，调用
+  `IsparkConfig.setExistingWorld(Files.exists(getLevelPath(LevelResource.LEVEL_DATA_FILE)))`。
+  注册进 `issparkterrain.mixins.json` 的 `mixins` 数组。
+- [HeightmapChunkGenerator.java](file:///workspace/src/main/java/com/isspark/terrain/worldgen/heightmap/HeightmapChunkGenerator.java#L84-L87) 构造器：
+  `this.settings = IsparkConfig.get().existingWorld() ? settings : IsparkConfig.get().applyTerrainOverrides(settings);`
+  并在覆盖生效时 `LOGGER.info("Applying terrain overrides to new world: {} key(s)", ...)`。
 
-- 构造时把当前配置**复制到局部字段**，界面只改副本；`onClose()`（Done）时写回单例并 `save()`；
-  Cancel 丢弃副本直接返回父界面；Reset 把副本恢复默认值（不立即落盘）。
-- 控件（单屏 7 行，无需滚动）：
-  1. `Cloud height`：`AbstractSliderButton`，0–1536、步进 16，0 显示 `off`
-  2. `Clean floating shells`：`CycleButton.onOff`
-  3. `Mark river biomes`：`CycleButton.onOff`
-  4. `Normalize deep_dark`：`CycleButton.onOff`
-  5. `Surface cache entries`：`CycleButton`，选项 `0 / 65536 / 131072 / 262144 / 524288`
-  6. `deep_dark depth`：`AbstractSliderButton`，16–512
-  7. 页脚灰色提示：`Terrain shape is baked into overworld.json — new worlds only`
-- 底部按钮：`Done` / `Cancel` / `Reset to defaults`。
-- 文案用 `Component.translatable`，lang 键写入新建的 `src/main/resources/assets/issparkterrain/lang/en_us.json`
-  与 `zh_cn.json`（仓库当前没有 `assets/` 目录，需一并新建）。
+### 4. 新增客户端设置页（`src/client/java/com/isspark/terrain/client/config/`）
 
-### 4. 新增 `src/client/java/com/isspark/terrain/client/config/ModMenuIntegration.java`
+- `TerrainParam.java`：参数描述 record + 静态表 `ALL`（54 项：6 runtime + 48 terrain），字段
+  `group`、`jsonPath`（`continents.land_height`）、`labelKey`、`min`、`max`、`step`、`kind`
+  （DOUBLE/INT/BOOL）；区间取 `HeightmapSettings` codec 的允许范围，`min_y`/`height` **不提供**（容器固定）。
+- `ConfigSlider.java`：`AbstractSliderButton` 子类，按 step 量化、按 kind 格式化文本。
+- `IsparkTerrainConfigScreen.java`：
+  - 顶部 2 行、每行 4 个 tab 按钮切换分组（Runtime / World / Continents / Landform / Rivers / Caves / Surface / DeepDark）；
+  - 中间自绘滚动区（`enableScissor` + `scrollOffset` + `mouseScrolled`），每行 22px：label + 滑条/开关；
+  - 地形组顶部一条灰色提示 `Terrain changes apply to NEW worlds only`；
+  - 底部 Done（写回并 `save()`）/ Cancel / Reset；
+  - 编辑期间只改局部副本（runtime 标量 + `JsonObject terrainCopy`），Cancel 不落盘。
+- `ModMenuIntegration.java`：`implements ModMenuApi`，返回 `IsparkTerrainConfigScreen::new`；
+  **不得**被 `IsparkTerrainClient` 直接引用。
+- `IsparkTerrainClient`：注册 `ClientCommandRegistrationCallback` 的 `/issparkterrain config`，
+  保留云层日志（改读配置）。
 
-```java
-public class ModMenuIntegration implements ModMenuApi {
-    @Override
-    public ConfigScreenFactory<?> getModConfigScreenFactory() {
-        return IsparkTerrainConfigScreen::new;
-    }
-}
-```
+### 5. 依赖与元数据
 
-- 该类**不得**被 `IsparkTerrainClient` 直接引用（否则未装 Mod Menu 时类加载失败），只由 Mod Menu 反射加载。
-- `build.gradle` 依赖：`modImplementation "com.terraformersmc:modmenu:13.0.4"`（仓库已存在）。
-  用 `modImplementation` 而不是 `modCompileOnly`，确保 split source set 下 client 一定能解析 `ModMenuApi`，
-  同时让 `runClient` 开发环境能直接看到入口；它**不会**被打进 jar，也不写入 `depends`，
-  所以专用服务器不会因缺 Mod Menu 拒绝启动。
+- `build.gradle`：`modImplementation "com.terraformersmc:modmenu:13.0.4"`。
+- `fabric.mod.json`：`entrypoints` 增加 `"modmenu": ["com.isspark.terrain.client.config.ModMenuIntegration"]`；
+  `suggests` 保持 `modmenu: "*"`。
+- 新建 `src/main/resources/assets/issparkterrain/lang/en_us.json` 与 `zh_cn.json`（设置页文案）。
 
-### 5. 客户端命令兜底
+### 6. 文档与版本
 
-[IsparkTerrainClient.java](file:///workspace/src/client/java/com/isspark/terrain/client/IsparkTerrainClient.java)：
-
-```java
-ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) ->
-        dispatcher.register(ClientCommandManager.literal("issparkterrain")
-                .then(ClientCommandManager.literal("config")
-                        .executes(ctx -> {
-                            Minecraft.getInstance().setScreen(
-                                    new IsparkTerrainConfigScreen(null));
-                            return 1;
-                        }))));
-```
-
-保留现有 `Cloud height override` 日志，改为从 `IsparkConfig` 取值打印。
-
-### 6. `src/main/resources/fabric.mod.json`
-
-- `entrypoints` 增加 `"modmenu": ["com.isspark.terrain.client.config.ModMenuIntegration"]`
-- `suggests` 保持 `modmenu: "*"`（已是）。
-
-### 7. 文档与版本
-
-- `gradle.properties`：`mod_version=0.8.0`
-- [README.md](file:///workspace/README.md#L13)：新增 `## v0.8.0 更新（2026-12）` 段落（设置页、6 项参数、配置优先级、命令入口）。
-- [docs/COMPAT.md](file:///workspace/docs/COMPAT.md#L82)：把 `modmenu` 行改为"设置页入口"；新增"配置"小节
-  （文件路径、优先级、单人 vs 专用服务器差异、生效时机：新区块/下一帧）。
-- [docs/OPEN-GAPS.md](file:///workspace/docs/OPEN-GAPS.md#L44-L53)：设计限制表加一行
-  "设置页未实机（无 GPU）；地形参数仍只能改 overworld.json + 新建世界"。
+- `gradle.properties`：`mod_version=0.8.0`。
+- README 新增 `## v0.8.0 更新`（设置页、两组参数、生效边界、入口、配置优先级）。
+- `docs/COMPAT.md`：`modmenu` 行改为设置页入口；新增"配置"小节（文件路径、优先级、单人 vs 专用服务器、
+  地形参数仅新建世界）。
+- `docs/OPEN-GAPS.md`：设计限制表加"设置页未实机（无 GPU）"。
 
 ## Implementation Order
 
-1. `IsparkConfig` + `IsparkTerrain` 加载 + 5 个类改为读配置（此步可独立构建验证）。
-2. `build.gradle` 加 `modImplementation modmenu`，`fabric.mod.json` 加 entrypoint。
-3. `IsparkTerrainConfigScreen` + lang 文件 + `ModMenuIntegration` + 客户端命令。
-4. 文档 + 版本号 bump。
-5. 全量验证。
+1. `IsparkConfig` + `IsparkTerrain` 加载 + 5 个类改读配置 → 构建。
+2. `LevelStorageAccessMixin` + mixins.json + `HeightmapChunkGenerator` 覆盖接入 → 构建 + `check_mixins`。
+3. `TerrainParam` / `ConfigSlider` / `IsparkTerrainConfigScreen` / lang。
+4. `build.gradle` + `fabric.mod.json` + `ModMenuIntegration` + 客户端命令。
+5. 文档 + 版本 bump。
+6. 全量验证。
 
 ## Verification
 
 ```bash
-sh gradlew build --no-daemon          # 编译（含 client source set）
-python3 tools/check_mixins.py          # 10 个 mixin 仍 PASSED
-python3 tools/smoke.py --skip-expand   # json/py/结构锚点不变
+sh gradlew build --no-daemon
+python3 tools/check_mixins.py          # 11 个 mixin（含新增 LevelStorageAccessMixin）
+python3 tools/smoke.py --skip-expand
 ```
 
-静态核对（无 GPU，无法真开界面）：
+静态核对：
 
 ```bash
-unzip -l build/libs/issparkterrain-0.8.0.jar | grep -E "config/|client/config"
+unzip -l build/libs/issparkterrain-0.8.0.jar | grep -E "config/|LevelStorageAccessMixin|lang/"
 unzip -p build/libs/issparkterrain-0.8.0.jar fabric.mod.json | python3 -m json.tool | grep -A3 modmenu
+python3 -c "import json;d=json.load(open('src/main/resources/data/minecraft/dimension/overworld.json'));print(len(d['generator']['settings']))"
 ```
-
-预期：
-
-- 构建成功，jar 内含 `IsparkConfig.class`、`IsparkTerrainConfigScreen.class`、`ModMenuIntegration.class`；
-- `fabric.mod.json` 的 `entrypoints.modmenu` 存在；
-- 未安装 Mod Menu / 专用服务端加载时不出现新增硬依赖报错（modmenu 只参与编译与开发运行时，不打包、不写 depends）。
 
 ## Assumptions & Limitations
 
-- **未实机验证 GUI**：本机无 GPU/显示，设置页的布局与交互只能靠编译与代码审查；已知风险是控件换行/高度，
-  默认按 7 行单屏设计留有余量。
-- **即时生效 ≠ 回溯**：开关影响此后生成的区块，已生成区块不变；云层高度影响渲染，改完下一帧可见。
-- **多人服务器**：世界生成在服务端，客户端设置页只改客户端配置文件；专用服务器需直接编辑服务器端
-  `config/issparkterrain.json`（文档写明）。
-- **地形参数仍不在 GUI**：这是有意省略（见 Decisions），页脚有提示，不与"参数化"定位冲突。
+- **GUI 未实机**（无 GPU/显示）：布局按 320×240 逻辑分辨率设计，滚动区保证任意参数数量可访问；
+  已知风险是控件命中区域，代码按坐标裁剪。
+- 地形覆盖只在**新建世界**时应用；已存在世界（有 `level.dat`）永不覆盖。
+- 专用服务器：世界生成在服务端，需直接编辑服务器端 `config/issparkterrain.json`；客户端设置页只影响本机存档
+  （单人集成服务器同 JVM、同 config 目录，故生效）。
+- `min_y` / `height` 不暴露：容器尺寸与结构锚定、云层判断强耦合。
+- 覆盖合并失败（例如同时把 `sea_level` 调到容器外）时保留原 settings 并记 warn，不会崩服。

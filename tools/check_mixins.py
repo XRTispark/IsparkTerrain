@@ -37,6 +37,7 @@ EXPECTED: dict[str, set[str]] = {
     "SurfaceSystemBandMixin": {"method_39103"},
     "NoiseBasedChunkGeneratorMixin": {"method_9564"},
     "CloudHeightMixin": {"method_62168"},
+    "LevelStorageAccessMixin": {"method_27010"},
 }
 
 MID_RE = re.compile(rb"method_\d+")

@@ -1,5 +1,6 @@
 package com.isspark.terrain.worldgen;
 
+import com.isspark.terrain.config.IsparkConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
@@ -36,8 +37,6 @@ import java.util.Set;
  */
 public final class RiverBiomeMarker {
 
-    private static final boolean ENABLED =
-            !"false".equalsIgnoreCase(System.getProperty("issparkterrain.markRiverBiomes", "true"));
     /** Same nodes as {@code issparkterrain/river_mask}: 1 below lo, 0 above hi. */
     private static final double MASK_LO = 0.015;
     private static final double MASK_HI = 0.03;
@@ -51,7 +50,7 @@ public final class RiverBiomeMarker {
     }
 
     public static boolean enabled() {
-        return ENABLED;
+        return IsparkConfig.get().markRiverBiomes();
     }
 
     /**
@@ -61,7 +60,7 @@ public final class RiverBiomeMarker {
     public static ChunkAccess mark(ChunkAccess chunk, int minY, DensityFunction ridges,
                                    DensityFunction continents, BiomeSource biomeSource,
                                    Climate.Sampler sampler) {
-        if (!ENABLED) {
+        if (!enabled()) {
             return chunk;
         }
         LevelChunkSection[] sections = chunk.getSections();

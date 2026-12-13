@@ -19,6 +19,9 @@
     ],
     "client": [
       "com.isspark.terrain.client.IsparkTerrainClient"
+    ],
+    "modmenu": [
+      "com.isspark.terrain.client.config.ModMenuIntegration"
     ]
   },
   "mixins": [

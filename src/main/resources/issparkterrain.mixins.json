@@ -11,7 +11,8 @@
     "StrongholdYConstantMixin",
     "MineshaftPlacementMixin",
     "StrongholdPlacementMixin",
-    "SurfaceSystemBandMixin"
+    "SurfaceSystemBandMixin",
+    "LevelStorageAccessMixin"
   ],
   "client": [
   ],

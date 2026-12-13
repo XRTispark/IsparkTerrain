@@ -1,5 +1,6 @@
 package com.isspark.terrain.worldgen;
 
+import com.isspark.terrain.config.IsparkConfig;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +30,6 @@ public final class PreliminarySurfaceCache {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("issparkterrain/surface-cache");
 
-    private static final int MAX_ENTRIES = Integer.getInteger("issparkterrain.surface.cache", 1 << 18);
     private static final boolean REPORT = Boolean.getBoolean("isspark.profile.timing");
 
     /** Diagnostic: every computed column is appended to this file (see {@code -Dissparkterrain.surface.dump}). */
@@ -48,7 +48,7 @@ public final class PreliminarySurfaceCache {
 
     /** Per-{@link RandomState} (one per level) surface map, or {@code null} when disabled. */
     public static ConcurrentHashMap<Long, Integer> forState(RandomState state) {
-        if (MAX_ENTRIES <= 0) {
+        if (IsparkConfig.get().surfaceCacheEntries() <= 0) {
             return null;
         }
         synchronized (CACHES) {
@@ -57,7 +57,11 @@ public final class PreliminarySurfaceCache {
     }
 
     public static void put(ConcurrentHashMap<Long, Integer> cache, long key, int value) {
-        if (cache.size() >= MAX_ENTRIES) {
+        int maxEntries = IsparkConfig.get().surfaceCacheEntries();
+        if (maxEntries <= 0) {
+            return;
+        }
+        if (cache.size() >= maxEntries) {
             cache.clear();
         }
         cache.put(key, value);

@@ -50,6 +50,7 @@ N3/N4 不受影响。
 | 特殊群系 | 蘑菇岛/恶地/原始针叶林已做基础表层；樱花林、繁茂洞穴的完整原版地表规则未逐一复刻 |
 | DH / Voxy | 未实机（无 GPU）；自定义 `ChunkGenerator` 的 LOD 支持待客户端确认 |
 | 光影 / Iris | 云高覆盖只走原版 `CloudRenderer` 路径（客户端 Mixin 改 `cloudHeight` 参数）；shaderpack 自带云管线可能绕过；未实机（无 GPU） |
+| 设置页 | v0.8.0 自绘 GUI 未实机（无 GPU）；地形组只对**新建世界**生效，旧世界忽略 `terrain` 段 |
 | 真实物理 Pro | 未实机；代码层面无冲突，建议限制物理模拟距离并给服务端 `-Xmx4G` |
 | 内存 | 2048 高度 × 128 section/区块；2 GiB 堆在 150+ 区块 + locate 时仍可能 OOM |
 

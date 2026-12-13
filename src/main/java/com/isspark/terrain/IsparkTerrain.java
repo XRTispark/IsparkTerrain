@@ -1,5 +1,6 @@
 package com.isspark.terrain;
 
+import com.isspark.terrain.config.IsparkConfig;
 import com.isspark.terrain.worldgen.WaterfallFeature;
 import com.isspark.terrain.worldgen.heightmap.HeightmapChunkGenerator;
 import com.isspark.terrain.worldgen.terrain.TerrainTypes;
@@ -24,6 +25,10 @@ public class IsparkTerrain implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        // Config first: every toggle below reads it, and the terrain overrides are
+        // needed before the first world's chunk generator is decoded.
+        IsparkConfig.load();
+
         LOGGER.info("IsparkTerrain initializing...");
         LOGGER.info("Floating-shell cleaner: {}", com.isspark.terrain.worldgen.ShellCleaner.enabled()
                 ? "on" : "off");

@@ -30,6 +30,10 @@ dependencies {
 
     // Fabric API
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // Optional Mod Menu entry point. Compile/dev-runtime only: it is not bundled into the
+    // jar and not declared under "depends", so servers and players without Mod Menu work.
+    modImplementation "com.terraformersmc:modmenu:13.0.4"
 }
 
 processResources {
