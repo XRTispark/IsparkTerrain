@@ -23,13 +23,17 @@ public record TerrainParam(String group, String path, double min, double max, do
     public static final String WORLD = "World";
     public static final String CONTINENTS = "Continents";
     public static final String LANDFORM = "Landform";
+    public static final String MOUNTAINS = "Mountains";
     public static final String RIVERS = "Rivers";
     public static final String CAVES = "Caves";
     public static final String SURFACE = "Surface";
+    public static final String LOWLANDS = "Lowlands";
+    public static final String OCEANS = "Oceans";
     public static final String DEEP_DARK = "Deep Dark";
 
     public static final List<String> GROUPS = List.of(
-            RUNTIME, WORLD, CONTINENTS, LANDFORM, RIVERS, CAVES, SURFACE, DEEP_DARK);
+            RUNTIME, WORLD, CONTINENTS, LANDFORM, MOUNTAINS, RIVERS, CAVES, SURFACE,
+            LOWLANDS, OCEANS, DEEP_DARK);
 
     public static final List<TerrainParam> ALL = build();
 
@@ -87,6 +91,29 @@ public record TerrainParam(String group, String path, double min, double max, do
         list.add(d(LANDFORM, "landform.mountain_start", -1.0, 1.0, 0.05));
         list.add(d(LANDFORM, "landform.mountain_full", -1.0, 1.0, 0.05));
         list.add(d(LANDFORM, "landform.erosion_scale", 0.0001, 0.01, 0.0001));
+        // Mountain ranges, crests, foothills and volumetric cliffs.
+        list.add(b(MOUNTAINS, "landform.mountains.enabled"));
+        list.add(d(MOUNTAINS, "landform.mountains.range_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(MOUNTAINS, "landform.mountains.range_start", -1.0, 1.0, 0.05));
+        list.add(d(MOUNTAINS, "landform.mountains.range_full", -1.0, 1.0, 0.05));
+        list.add(d(MOUNTAINS, "landform.mountains.crest_scale", 0.0001, 0.02, 0.0001));
+        list.add(d(MOUNTAINS, "landform.mountains.crest_sharpness", 0.2, 3.0, 0.1));
+        list.add(d(MOUNTAINS, "landform.mountains.peak_amplitude", 0, 800, 10));
+        list.add(d(MOUNTAINS, "landform.mountains.foothill_width", 0.0, 0.5, 0.01));
+        list.add(d(MOUNTAINS, "landform.mountains.foothill_height", 0, 800, 10));
+        list.add(b(MOUNTAINS, "landform.volumetric.enabled"));
+        list.add(d(MOUNTAINS, "landform.volumetric.strength", 0.0, 1.0, 0.05));
+        list.add(d(MOUNTAINS, "landform.volumetric.depth", 8, 160, 4));
+        list.add(d(MOUNTAINS, "landform.volumetric.scale", 0.0005, 0.02, 0.0005));
+        list.add(d(MOUNTAINS, "landform.volumetric.vertical_scale", 0.0005, 0.04, 0.0005));
+        list.add(d(MOUNTAINS, "landform.volumetric.min_mask", 0.0, 1.0, 0.05));
+        list.add(b(MOUNTAINS, "surface.alpine.enabled"));
+        list.add(d(MOUNTAINS, "surface.alpine.treeline", 0, 1536, 10));
+        list.add(d(MOUNTAINS, "surface.alpine.rock_line", 0, 1536, 10));
+        list.add(d(MOUNTAINS, "surface.alpine.snow_line", 0, 1536, 10));
+        list.add(d(MOUNTAINS, "surface.alpine.band_step", 1, 128, 1));
+        list.add(d(MOUNTAINS, "surface.alpine.band_strength", 0.0, 1.0, 0.05));
+        list.add(d(MOUNTAINS, "surface.alpine.rock_slope", 0, 32, 1));
         // Rivers.
         list.add(b(RIVERS, "rivers.enabled"));
         list.add(d(RIVERS, "rivers.scale", 0.0001, 0.01, 0.0001));
@@ -113,6 +140,42 @@ public record TerrainParam(String group, String path, double min, double max, do
         list.add(d(SURFACE, "surface.snow_temperature", -0.5, 0.5, 0.01));
         list.add(d(SURFACE, "surface.snow_line", 0, 1536, 10));
         list.add(d(SURFACE, "surface.slope_stone", 0, 32, 1));
+        // Lowlands: plains / hills / basins / plateaus.
+        list.add(b(LOWLANDS, "landform.lowlands.plains.enabled"));
+        list.add(d(LOWLANDS, "landform.lowlands.plains.scale", 0.0001, 0.01, 0.0001));
+        list.add(d(LOWLANDS, "landform.lowlands.plains.flatten", 0.0, 1.0, 0.05));
+        list.add(d(LOWLANDS, "landform.lowlands.plains.roughness", 0, 40, 1));
+        list.add(b(LOWLANDS, "landform.lowlands.hills.enabled"));
+        list.add(d(LOWLANDS, "landform.lowlands.hills.warp_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(LOWLANDS, "landform.lowlands.hills.warp_amount", 0, 200, 5));
+        list.add(d(LOWLANDS, "landform.lowlands.hills.octaves", 1, 8, 1));
+        list.add(b(LOWLANDS, "landform.lowlands.basins.enabled"));
+        list.add(d(LOWLANDS, "landform.lowlands.basins.scale", 0.0001, 0.01, 0.0001));
+        list.add(d(LOWLANDS, "landform.lowlands.basins.threshold", -1.0, 1.0, 0.05));
+        list.add(d(LOWLANDS, "landform.lowlands.basins.depth", 0, 150, 1));
+        list.add(b(LOWLANDS, "landform.lowlands.basins.lake"));
+        list.add(d(LOWLANDS, "landform.lowlands.basins.lake_fill", 0.0, 0.6, 0.05));
+        list.add(b(LOWLANDS, "landform.lowlands.plateaus.enabled"));
+        list.add(d(LOWLANDS, "landform.lowlands.plateaus.scale", 0.0001, 0.01, 0.0001));
+        list.add(d(LOWLANDS, "landform.lowlands.plateaus.rise", 0, 600, 10));
+        list.add(d(LOWLANDS, "landform.lowlands.plateaus.roughness", 0, 80, 1));
+        list.add(d(LOWLANDS, "landform.lowlands.plateaus.terrace_step", 0, 64, 1));
+        list.add(d(LOWLANDS, "landform.lowlands.plateaus.terrace_strength", 0.0, 1.0, 0.05));
+        // Oceans: shelf / slope / abyss / ridges / seamounts / trenches.
+        list.add(b(OCEANS, "landform.oceans.enabled"));
+        list.add(d(OCEANS, "landform.oceans.shelf_depth", -256, 0, 4));
+        list.add(d(OCEANS, "landform.oceans.shelf_width", 0.0, 0.5, 0.01));
+        list.add(d(OCEANS, "landform.oceans.slope_width", 0.0, 0.5, 0.01));
+        list.add(d(OCEANS, "landform.oceans.abyss_roughness", 0, 120, 1));
+        list.add(d(OCEANS, "landform.oceans.detail_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(OCEANS, "landform.oceans.ridge_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(OCEANS, "landform.oceans.ridge_amplitude", 0, 400, 10));
+        list.add(d(OCEANS, "landform.oceans.seamount_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(OCEANS, "landform.oceans.seamount_amplitude", 0, 400, 10));
+        list.add(d(OCEANS, "landform.oceans.seamount_threshold", -1.0, 1.0, 0.01));
+        list.add(d(OCEANS, "landform.oceans.trench_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(OCEANS, "landform.oceans.trench_width", 0.0, 0.2, 0.005));
+        list.add(d(OCEANS, "landform.oceans.trench_depth", 0, 150, 1));
         // Deep dark.
         list.add(b(DEEP_DARK, "deep_dark.enabled"));
         list.add(d(DEEP_DARK, "deep_dark.depth", 16, 1024, 1));

@@ -74,7 +74,8 @@ public class IsparkTerrainConfigScreen extends Screen {
         this.rows.clear();
         this.listLeft = 8;
         this.listRight = this.width - 8;
-        this.listTop = 22 + TAB_HEIGHT * 2 + TAB_GAP + 8;
+        int tabRows = (TerrainParam.GROUPS.size() + TAB_COLUMNS - 1) / TAB_COLUMNS;
+        this.listTop = 22 + TAB_HEIGHT * tabRows + TAB_GAP * (tabRows - 1) + 8;
         this.listBottom = Math.max(this.listTop + ROW_HEIGHT, this.height - 44);
         buildTabs();
         buildRows();
@@ -373,7 +374,10 @@ public class IsparkTerrainConfigScreen extends Screen {
         return switch (name) {
             case TerrainParam.CONTINENTS -> "Cont.";
             case TerrainParam.LANDFORM -> "Land";
+            case TerrainParam.MOUNTAINS -> "Mtn";
             case TerrainParam.SURFACE -> "Surf.";
+            case TerrainParam.LOWLANDS -> "Low";
+            case TerrainParam.OCEANS -> "Ocean";
             case TerrainParam.DEEP_DARK -> "Deep";
             default -> name;
         };

@@ -51,15 +51,26 @@ public class HeightmapProbe {
         int spacing = Integer.parseInt(args[3]);
         int originX = Integer.parseInt(args[4]);
         int originZ = Integer.parseInt(args[5]);
-        System.out.println("x,z,height,uncarved,river,continent,temperature");
+        boolean withSlope = args.length > 6 && "1".equals(args[6]);
+        System.out.println("x,z,height,top,uncarved,river,continent,temperature,"
+                + "mountain,mountain_mask,plains,basin,basin_water,plateau,shelf,slope");
         for (int i = 0; i < grid; i++) {
             for (int j = 0; j < grid; j++) {
                 int x = originX + i * spacing;
                 int z = originZ + j * spacing;
                 HeightmapChunkGenerator.ColumnInfo c = heightmap.columnInfo(x, z);
-                System.out.printf("%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f%n",
-                        x, z, c.height(), c.uncarved(), c.riverMask(),
-                        c.continentalness(), c.temperature());
+                double slope = 0.0;
+                if (withSlope) {
+                    double h = c.height();
+                    slope = Math.max(Math.abs(heightmap.columnInfo(x + 4, z).height() - h),
+                            Math.abs(heightmap.columnInfo(x, z + 4).height() - h));
+                }
+                System.out.printf("%d,%d,%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,"
+                                + "%.3f,%.5f,%.5f,%.5f,%.3f,%.5f,%.5f,%.3f%n",
+                        x, z, c.height(), c.height(), c.uncarved(), c.riverMask(),
+                        c.continentalness(), c.temperature(),
+                        c.mountain(), c.mountainMask(), c.plainsMask(), c.basinMask(),
+                        c.basinWater(), c.plateauMask(), c.oceanShelf(), slope);
             }
         }
     }
@@ -77,6 +88,8 @@ def main() -> int:
     parser.add_argument("--origin-x", type=int)
     parser.add_argument("--origin-z", type=int)
     parser.add_argument("--csv", default="build/heightmap.csv")
+    parser.add_argument("--slope", action="store_true",
+                        help="also sample a 4-block slope and print mask-grouped slope stats")
     args = parser.parse_args()
 
     cp_file = ROOT / "build" / "probe-cp.txt"
@@ -97,7 +110,7 @@ def main() -> int:
     proc = subprocess.run(
         [JAVA, "-cp", cp, str(java_file),
          str(ROOT / args.dimension), str(args.seed), str(args.grid), str(args.spacing),
-         str(origin_x), str(origin_z)],
+         str(origin_x), str(origin_z), "1" if args.slope else "0"],
         capture_output=True, text=True)
     if proc.returncode != 0:
         print(proc.stdout[-4000:], file=sys.stderr)
@@ -107,7 +120,7 @@ def main() -> int:
     lines = proc.stdout.splitlines()
     header_index = None
     for i, line in enumerate(lines):
-        marker = line.find("x,z,height,uncarved,river,continent,temperature")
+        marker = line.find("x,z,height,top,uncarved,river,continent,temperature")
         if marker >= 0:
             lines[i] = line[marker:]
             header_index = i
@@ -132,8 +145,24 @@ def main() -> int:
     rivers = [float(row["river"]) for row in rows]
     land = sum(1 for h in heights if h >= 165) / len(heights)
 
-    def pct(p: float) -> float:
-        return heights[min(len(heights) - 1, int(len(heights) * p))]
+    def pct(p: float, values: list[float] | None = None) -> float:
+        values = heights if values is None else values
+        return values[min(len(values) - 1, int(len(values) * p))]
+
+    def col(name: str) -> list[float]:
+        return [float(row[name]) for row in rows]
+
+    mountain = col("mountain_mask")
+    plains = col("plains")
+    basin = col("basin")
+    plateau = col("plateau")
+    shelf = col("shelf")
+    sea = 165
+    height_values = col("height")
+    ocean = [i for i, h in enumerate(height_values) if h < sea]
+
+    def ratio(values: list[float], predicate) -> float:
+        return sum(1 for v in values if predicate(v)) / max(1, len(values))
 
     print(f"columns={len(rows)} land={land:.1%} "
           f"p50={pct(0.50):.1f} p90={pct(0.90):.1f} p99={pct(0.99):.1f} "
@@ -141,6 +170,35 @@ def main() -> int:
     print(f"river cells (mask>0.35)={sum(1 for r in rivers if r > 0.35) / len(rivers):.2%} "
           f"mask>0.5={sum(1 for r in rivers if r > 0.5) / len(rivers):.2%} "
           f"median={statistics.median(rivers):.4f}")
+    print(f"masks: mountain={ratio(mountain, lambda v: v > 0.5):.1%} "
+          f"plains={ratio(plains, lambda v: v > 0.5):.1%} "
+          f"basin={ratio(basin, lambda v: v > 0.5):.1%} "
+          f"plateau={ratio(plateau, lambda v: v > 0.5):.1%}")
+
+    if ocean:
+        shelf_vals = [shelf[i] for i in ocean]
+        depths = [sea - height_values[i] for i in ocean]
+        shelf_depth = [d for i, d in zip(ocean, depths) if shelf[i] > 0.5]
+        abyss_depth = [d for i, d in zip(ocean, depths) if shelf[i] < 0.1]
+        lake_rows = [i for i in range(len(rows)) if basin[i] > 0.5]
+        lakes = [i for i in lake_rows if float(rows[i]["basin_water"]) > 0.0]
+        print(f"ocean columns={len(ocean)} shelf>0.5={ratio(shelf_vals, lambda v: v > 0.5):.1%} "
+              f"abyss<0.1={ratio(shelf_vals, lambda v: v < 0.1):.1%} "
+              f"shelf depth p50={statistics.median(shelf_depth) if shelf_depth else 0:.1f} "
+              f"abyss depth p50={statistics.median(abyss_depth) if abyss_depth else 0:.1f} "
+              f"max depth={max(depths):.1f}")
+        print(f"basin lakes={len(lakes)}/{len(lake_rows)} "
+              f"({len(lakes) / max(1, len(lake_rows)):.1%})")
+
+    if "slope" in rows[0]:
+        slope = col("slope")
+        for label, mask in (("plains", plains), ("basin", basin), ("plateau", plateau)):
+            vals = sorted(
+                s for s, m, mm, riv in zip(slope, mask, mountain, rivers)
+                if m > 0.5 and mm < 0.2 and riv < 0.2)
+            if vals:
+                print(f"slope {label}: p50={pct(0.50, vals):.2f} p90={pct(0.90, vals):.2f}")
+
     print(f"wrote {out}")
     return 0
 

@@ -7,6 +7,13 @@
 >
 > 仓库历史与一次重要的分支融合（远端 v0.2.0 × 本地 WIP）见 [combine.md](../combine.md)。
 
+> **v1.0.0 地形快照（2026-12）**：`HeightmapSettings.Landform` 新增 `mountains` /
+> `volumetric` / `lowlands` / `oceans`，`Surface` 新增 `alpine`；`HeightmapChunkGenerator`
+> 的列计算顺序为 洋底剖面 → 丘陵 → 平原 → 盆地 → 高原 → 山脉/沟谷 → 河流刻槽，
+> 山顶由 3D 密度产生悬垂。所有新组代码缺省 `enabled=false`，打包 JSON 显式 `true`；
+> 旧世界 legacy JSON 逐格 `exact 100%`。参数表见
+> [HEIGHTMAP-GENERATOR.md](HEIGHTMAP-GENERATOR.md) §2.3.1–2.3.3、§2.6.1。
+
 ---
 
 ## 0. 一句话概括

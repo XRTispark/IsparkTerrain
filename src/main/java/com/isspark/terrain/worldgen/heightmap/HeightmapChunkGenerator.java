@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.isspark.terrain.config.IsparkConfig;
 import com.isspark.terrain.worldgen.terrain.SurfaceKind;
+import com.isspark.terrain.worldgen.terrain.TerrainCategory;
 import com.isspark.terrain.worldgen.terrain.TerrainType;
 import com.isspark.terrain.worldgen.terrain.TerrainTypes;
 import net.minecraft.Util;
@@ -118,7 +119,10 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
 
     /** Cached per-column values; one evaluation feeds terrain, climate and surface. */
     public record ColumnInfo(double height, double uncarved, double riverMask,
-                             double continentalness, double temperature) {
+                             double continentalness, double temperature,
+                             double mountainMask, double mountain,
+                             double plainsMask, double basinMask, double basinWater,
+                             double plateauMask, double oceanShelf) {
     }
 
     public ColumnInfo columnInfo(int x, int z) {
@@ -145,22 +149,59 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         HeightmapSettings.Continents c = settings.continents();
         HeightmapSettings.Landform l = settings.landform();
         HeightmapSettings.Rivers r = settings.rivers();
+        HeightmapSettings.Lowlands low = l.lowlands();
 
         double continent = n.continent.fbm2(x * c.scale(), z * c.scale(),
                 c.octaves(), c.persistence(), c.lacunarity());
         double land = smoothstep(c.shore() - c.coastWidth(), c.shore() + c.coastWidth(), continent);
-        double base = c.oceanFloor() + (c.landHeight() - c.oceanFloor()) * land;
-        double hills = n.hills.fbm2(x * c.hillScale(), z * c.hillScale(), 4, 0.5, 2.0)
-                * c.hillAmplitude() * land;
         double erosion = 0.5 + 0.5 * n.erosion.fbm2(x * l.erosionScale(), z * l.erosionScale(),
                 3, 0.5, 2.0);
-        double ridge = n.mountain.ridged2(x * l.scale(), z * l.scale(),
-                l.octaves(), l.persistence(), 2.0);
         double mountainMask = smoothstep(l.mountainStart(), l.mountainFull(), continent)
                 * (0.35 + 0.65 * erosion) * land;
-        double mountain = Math.pow(Math.max(0.0, ridge), l.ridgeSharpness())
-                * l.amplitude() * mountainMask;
-        double uncarved = base + hills + mountain;
+
+        // 1) Ocean profile or the classic ocean-floor/land blend.
+        double oceanShelf = 0.0;
+        double base;
+        if (l.oceans().enabled()) {
+            OceanProfile profile = oceanProfile(x, z, continent);
+            base = profile.base();
+            oceanShelf = profile.shelf();
+        } else {
+            base = c.oceanFloor() + (c.landHeight() - c.oceanFloor()) * land;
+        }
+
+        // 2) Hills, optionally domain-warped.
+        double hills = hills(x, z, land, c, low.hills());
+
+        // 3) Plains flatten the hill band without touching the continental base.
+        double plainsMask = 0.0;
+        if (low.plains().enabled()) {
+            plainsMask = plainsMask(x, z, land, low.plains());
+            hills = plainsApply(hills, x, z, plainsMask, low.plains());
+        }
+        double surface2d = base + hills;
+
+        // 4) Basins, 5) plateaus: both are suppressed inside mountain cores.
+        double basinMask = 0.0;
+        double basinWater = 0.0;
+        if (low.basins().enabled()) {
+            BasinResult basin = basin(x, z, surface2d, base, hills, land, mountainMask,
+                    low.basins());
+            surface2d = basin.height();
+            basinMask = basin.mask();
+            basinWater = basin.water();
+        }
+        double plateauMask = 0.0;
+        if (low.plateaus().enabled()) {
+            PlateauResult plateau = plateau(x, z, surface2d, base, land, mountainMask,
+                    plainsMask, low.plateaus());
+            surface2d = plateau.height();
+            plateauMask = plateau.mask();
+        }
+
+        // 6) Mountains and their foothills, then 7) river carving.
+        double mountain = mountain(x, z, continent, land, erosion, mountainMask, plainsMask, l, n);
+        double uncarved = surface2d + mountain;
 
         double riverMask = 0.0;
         if (r.enabled()) {
@@ -190,7 +231,155 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
             biomeContinent = -0.11 + (continent - landStart) * 1.6;
         }
         biomeContinent = clamp(biomeContinent, -1.05, 1.0);
-        return new ColumnInfo(height, uncarved, riverMask, biomeContinent, temperature);
+        return new ColumnInfo(height, uncarved, riverMask, biomeContinent, temperature,
+                mountainMask, mountain, plainsMask, basinMask, basinWater,
+                plateauMask, oceanShelf);
+    }
+
+    /**
+     * Shelf → slope → abyssal plain → ridges/seamounts → trench. The result is
+     * blended back to {@code land_height} with the continental landness, so the
+     * coastline stays continuous.
+     */
+    private OceanProfile oceanProfile(int x, int z, double continent) {
+        HeightmapSettings.Continents c = settings.continents();
+        HeightmapSettings.Oceans o = settings.landform().oceans();
+        Noises n = noises();
+        double land = smoothstep(c.shore() - c.coastWidth(), c.shore() + c.coastWidth(), continent);
+        double dist = Math.max(0.0, c.shore() - continent);
+        double shelf = 1.0 - smoothstep(o.shelfWidth(), o.shelfWidth() + o.slopeWidth(), dist);
+        double deep = 1.0 - shelf;
+
+        double abyss = c.oceanFloor() + o.abyssRoughness()
+                * n.oceanDetail.fbm2(x * o.detailScale(), z * o.detailScale(), 3, 0.5, 2.0);
+        double shelfFloor = o.shelfDepth() + o.abyssRoughness() * 0.3
+                * n.oceanDetail.fbm2(x * o.detailScale() * 2.0, z * o.detailScale() * 2.0,
+                        2, 0.5, 2.0);
+        double floor = abyss + (shelfFloor - abyss) * shelf;
+
+        double ridge = n.oceanRidge.ridged2(x * o.ridgeScale(), z * o.ridgeScale(),
+                3, 0.5, 2.0);
+        floor += o.ridgeAmplitude() * Math.pow(Math.max(0.0, ridge), 3.0) * deep;
+
+        double seamount = smoothstep(o.seamountThreshold(), 1.0,
+                n.oceanSeamount.fbm2(x * o.seamountScale(), z * o.seamountScale(),
+                        3, 0.5, 2.0));
+        floor += o.seamountAmplitude() * seamount * seamount * deep;
+
+        double trench = 1.0 - smoothstep(0.0, o.trenchWidth(),
+                Math.abs(n.oceanTrench.fbm2(x * o.trenchScale(), z * o.trenchScale(),
+                        3, 0.5, 2.0)));
+        floor -= o.trenchDepth() * Math.pow(Math.max(0.0, trench), 2.0) * deep;
+
+        floor = Math.max(settings.lavaLevel() + 8, floor);
+        double base = floor + (c.landHeight() - floor) * land;
+        return new OceanProfile(base, shelf);
+    }
+
+    private double mountain(int x, int z, double continent, double land, double erosion,
+                            double mountainMask, double plainsMask,
+                            HeightmapSettings.Landform l, Noises n) {
+        if (!l.mountains().enabled()) {
+            double ridge = n.mountain.ridged2(x * l.scale(), z * l.scale(),
+                    l.octaves(), l.persistence(), 2.0);
+            return Math.pow(Math.max(0.0, ridge), l.ridgeSharpness())
+                    * l.amplitude() * mountainMask;
+        }
+        HeightmapSettings.Mountains m = l.mountains();
+        double rangeNoise = n.mountainRange.fbm2(x * m.rangeScale(), z * m.rangeScale(),
+                3, 0.5, 2.0);
+        double rangeMask = smoothstep(m.rangeStart(), m.rangeFull(), rangeNoise);
+        double plainsSuppress = smoothstep(0.25, 0.5, plainsMask);
+        double core = mountainMask * rangeMask * (1.0 - plainsSuppress);
+
+        double ridge = n.mountain.ridged2(x * l.scale(), z * l.scale(),
+                l.octaves(), l.persistence(), 2.0);
+        double body = Math.pow(Math.max(0.0, ridge), l.ridgeSharpness())
+                * l.amplitude() * core;
+
+        double crest = n.mountainCrest.ridged2(x * m.crestScale(), z * m.crestScale(),
+                3, 0.5, 2.0);
+        double peaks = Math.pow(Math.max(0.0, crest), m.crestSharpness())
+                * m.peakAmplitude() * core * (0.4 + 0.6 * erosion);
+
+        double foothillMask = smoothstep(l.mountainStart() - m.foothillWidth(),
+                l.mountainStart(), continent) * land * (1.0 - core)
+                * (1.0 - plainsSuppress);
+        double foothillNoise = n.foothill.fbm2(x * m.rangeScale() * 4.0,
+                z * m.rangeScale() * 4.0, 3, 0.5, 2.0);
+        double foothill = m.foothillHeight() * (0.5 + 0.5 * foothillNoise) * foothillMask;
+        return body + peaks + foothill;
+    }
+
+    private double hills(int x, int z, double land, HeightmapSettings.Continents c,
+                         HeightmapSettings.Hills h) {
+        Noises n = noises();
+        if (!h.enabled()) {
+            return n.hills.fbm2(x * c.hillScale(), z * c.hillScale(), 4, 0.5, 2.0)
+                    * c.hillAmplitude() * land;
+        }
+        double wx = x + n.hillWarp.fbm2(x * h.warpScale(), z * h.warpScale(),
+                2, 0.5, 2.0) * h.warpAmount();
+        double wz = z + n.hillWarp.fbm2(x * h.warpScale() + 137.0,
+                z * h.warpScale() + 271.0, 2, 0.5, 2.0) * h.warpAmount();
+        return n.hills.fbm2(wx * c.hillScale(), wz * c.hillScale(),
+                h.octaves(), 0.5, 2.0) * c.hillAmplitude() * land;
+    }
+
+    private double plainsMask(int x, int z, double land, HeightmapSettings.Plains p) {
+        double noise = noises().plains.fbm2(x * p.scale(), z * p.scale(), 3, 0.5, 2.0);
+        return smoothstep(-0.1, 0.25, noise) * land;
+    }
+
+    private double plainsApply(double hills, int x, int z, double mask,
+                               HeightmapSettings.Plains p) {
+        double detail = noises().plainsDetail.fbm2(x * 0.012, z * 0.012, 2, 0.5, 2.0)
+                * p.roughness();
+        return hills * (1.0 - p.flatten() * mask) + detail * mask;
+    }
+
+    private BasinResult basin(int x, int z, double surface2d, double base, double hills,
+                              double land, double mountainMask, HeightmapSettings.Basins b) {
+        double noise = noises().basin.fbm2(x * b.scale(), z * b.scale(), 3, 0.5, 2.0);
+        double mask = (1.0 - smoothstep(b.threshold(), b.threshold() + 0.25, noise))
+                * land * (1.0 - mountainMask);
+        double floor = base + hills * 0.2 - b.depth();
+        double height = surface2d - b.depth() * mask;
+        height = lerp(height, floor, 0.55 * mask);
+        double water = (b.lake() && mask > 0.8)
+                ? Math.min(floor + b.depth() * b.lakeFill(), surface2d - 1.0)
+                : 0.0;
+        return new BasinResult(height, mask, water);
+    }
+
+    private PlateauResult plateau(int x, int z, double surface2d, double base, double land,
+                                  double mountainMask, double plainsMask,
+                                  HeightmapSettings.Plateaus p) {
+        double noise = noises().plateau.fbm2(x * p.scale(), z * p.scale(), 3, 0.5, 2.0);
+        double mask = smoothstep(-0.05, 0.2, noise) * land
+                * (1.0 - mountainMask) * (1.0 - smoothstep(0.25, 0.5, plainsMask));
+        double target = base + p.rise()
+                + noises().plateauDetail.fbm2(x * 0.006, z * 0.006, 2, 0.5, 2.0)
+                * p.roughness();
+        double height = lerp(surface2d, target, mask);
+        if (p.terraceStep() > 0) {
+            double stepped = Math.floor(height / p.terraceStep()) * p.terraceStep();
+            height = lerp(height, stepped, p.terraceStrength() * mask);
+        }
+        return new PlateauResult(height, mask);
+    }
+
+    private record OceanProfile(double base, double shelf) {
+    }
+
+    private record BasinResult(double height, double mask, double water) {
+    }
+
+    private record PlateauResult(double height, double mask) {
+    }
+
+    private static double lerp(double a, double b, double t) {
+        return a + (b - a) * t;
     }
 
     /** Water surface: vanilla sea level, optionally lifted into an inland river bed. */
@@ -200,6 +389,9 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         if (r.enabled() && r.waterAboveSea() && info.riverMask() > 0.5) {
             double local = info.uncarved() - r.depth() * 0.45;
             level = Math.max(level, Math.min(local, info.uncarved() - 1.0));
+        }
+        if (settings.landform().lowlands().basins().enabled() && info.basinWater() > level) {
+            level = info.basinWater();
         }
         return (int) Math.floor(level);
     }
@@ -246,7 +438,10 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                     boolean cave = caveGrid != null && y > bedrockTop
                             && y <= surface
                             && isCave(caveGrid, ySamples, lx, y, lz, surface);
-                    if (y <= surface && !cave) {
+                    boolean overhang = y <= surface && !cave
+                            && overhangAir(baseX + lx, y, baseZ + lz, surface,
+                            info.mountainMask());
+                    if (y <= surface && !cave && !overhang) {
                         if (y < bedrockTop) {
                             state = bedrock;
                         } else if (y == bedrockTop && bedrockJitter(baseX + lx, y, baseZ + lz)) {
@@ -277,8 +472,79 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                 }
             }
         }
+        applyAlpineBiomes(chunk);
         applyCaveBiomes(chunk);
         applyDeepDark(chunk);
+    }
+
+    /**
+     * Stamps alpine biomes near high surfaces so a peak is not painted with a
+     * forest biome just because multi_noise chose one. Below the treeline the
+     * original biome is kept; the band above the rock line becomes
+     * {@code stony_peaks} and above the snow line {@code frozen_peaks}.
+     */
+    private void applyAlpineBiomes(ChunkAccess chunk) {
+        HeightmapSettings.Surface.Alpine alpine = settings.surface().alpine();
+        if (!alpine.enabled()) {
+            return;
+        }
+        Holder<Biome> slopes = findBiome("snowy_slopes");
+        Holder<Biome> peaks = findBiome("frozen_peaks");
+        Holder<Biome> stony = findBiome("stony_peaks");
+        if (slopes == null && peaks == null && stony == null) {
+            return;
+        }
+        LevelChunkSection[] sections = chunk.getSections();
+        if (sections.length == 0) {
+            return;
+        }
+        int minQy = chunk.getMinSectionY() * 4;
+        int totalQy = sections.length * 4;
+        @SuppressWarnings("unchecked")
+        Holder<Biome>[] original = new Holder[totalQy * 16];
+        for (int si = 0; si < sections.length; si++) {
+            LevelChunkSection section = sections[si];
+            for (int y = 0; y < 4; y++) {
+                int row = (si * 4 + y) * 16;
+                for (int x = 0; x < 4; x++) {
+                    for (int z = 0; z < 4; z++) {
+                        original[row + x * 4 + z] = section.getNoiseBiome(x, y, z);
+                    }
+                }
+            }
+        }
+
+        int baseX = chunk.getPos().getMinBlockX();
+        int baseZ = chunk.getPos().getMinBlockZ();
+        int[] surface = new int[16];
+        for (int qx = 0; qx < 4; qx++) {
+            for (int qz = 0; qz < 4; qz++) {
+                surface[qx * 4 + qz] = surfaceHeight(baseX + qx * 4 + 2, baseZ + qz * 4 + 2);
+            }
+        }
+        for (int si = 0; si < sections.length; si++) {
+            int baseQy = minQy + si * 4;
+            sections[si].fillBiomesFromNoise((qx, qy, qz, sampler) -> {
+                int top = surface[qx * 4 + qz];
+                if (top < alpine.treeline()) {
+                    return original[(qy - minQy) * 16 + qx * 4 + qz];
+                }
+                int y = qy * 4 + 2;
+                if (y < top - 8) {
+                    return original[(qy - minQy) * 16 + qx * 4 + qz];
+                }
+                if (top >= alpine.snowLine() && peaks != null) {
+                    return peaks;
+                }
+                if (top >= alpine.rockLine() && stony != null) {
+                    return stony;
+                }
+                if (slopes != null) {
+                    return slopes;
+                }
+                return original[(qy - minQy) * 16 + qx * 4 + qz];
+            }, null, 0, baseQy, 0);
+        }
     }
 
     /**
@@ -516,6 +782,28 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         return c0 + (c1 - c0) * tz > 0.0;
     }
 
+    /**
+     * Voxel-level cliff detail: only the top {@code volumetric.depth} blocks of
+     * a mountain column are re-evaluated, so ledges can undercut while the body
+     * below stays solid. Removed cells that sit under a solid shelf form the
+     * overhang silhouette.
+     */
+    private boolean overhangAir(int x, int y, int z, int surface, double mask) {
+        HeightmapSettings.Volumetric v = settings.landform().volumetric();
+        if (!v.enabled() || mask < v.minMask()) {
+            return false;
+        }
+        double depth = Math.max(1.0, v.depth());
+        double fromTop = surface - y;
+        if (fromTop < 0.0 || fromTop > depth) {
+            return false;
+        }
+        double t = fromTop / depth;
+        double noise = noises().overhang.fbm3(x * v.scale(), y * v.verticalScale(),
+                z * v.scale(), 2, 0.5, 2.0);
+        return t - 0.15 + noise * v.strength() * mask <= 0.0;
+    }
+
     // ------------------------------------------------------------------
     // Surface
     // ------------------------------------------------------------------
@@ -529,6 +817,7 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         }
         HeightmapSettings.Surface.Blocks blocks = surfaceSettings.blocks();
         BlockState stone = blocks.state(blocks.stone());
+        BlockState deepslate = blocks.state(blocks.deepslate());
         BlockState grass = blocks.state(blocks.grass());
         BlockState dirt = blocks.state(blocks.dirt());
         BlockState sand = blocks.state(blocks.sand());
@@ -560,17 +849,7 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                 double temperature = biome.value().getBaseTemperature();
                 int slope = slope(x, z);
 
-                SurfaceKind kind = terrain.surface();
-                if (kind == SurfaceKind.GRASS) {
-                    boolean snowy = (terrain.climateSnow()
-                            && temperature < surfaceSettings.snowTemperature())
-                            || (terrain.altitudeSnow() && y > surfaceSettings.snowLine());
-                    if (snowy) {
-                        kind = SurfaceKind.SNOW;
-                    } else if (slope > surfaceSettings.slopeStone()) {
-                        kind = SurfaceKind.STONE;
-                    }
-                }
+                SurfaceKind kind = chooseSurfaceKind(info, terrain, temperature, y, slope, x, z);
 
                 BlockState top;
                 BlockState filler;
@@ -578,6 +857,10 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                     case OCEAN -> {
                         top = y < settings.seaLevel() - 24 ? gravel : sand;
                         filler = sand;
+                    }
+                    case DEEPSLATE -> {
+                        top = deepslate;
+                        filler = deepslate;
                     }
                     case MYCELIUM -> {
                         top = mycelium;
@@ -633,6 +916,77 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                 }
             }
         }
+    }
+
+    /**
+     * One place that decides the top/filler rule so the classic heightmap and
+     * the volumetric mountains stay consistent. Ocean depth, basin lakes and
+     * the alpine treeline are resolved here before the biome surface rule.
+     */
+    private SurfaceKind chooseSurfaceKind(ColumnInfo info, TerrainType terrain, double temperature,
+                                          int y, int slope, int x, int z) {
+        HeightmapSettings.Surface s = settings.surface();
+        HeightmapSettings.Landform l = settings.landform();
+        TerrainCategory category = terrain.category();
+
+        if (l.oceans().enabled() && category == TerrainCategory.OCEAN) {
+            return oceanKind(info, y);
+        }
+        if (l.lowlands().basins().enabled() && info.basinMask() > 0.5) {
+            return info.basinWater() > 0.0 ? SurfaceKind.OCEAN : SurfaceKind.SAND;
+        }
+
+        SurfaceKind kind = terrain.surface();
+        HeightmapSettings.Surface.Alpine alpine = s.alpine();
+        if (alpine.enabled() && category != TerrainCategory.OCEAN
+                && category != TerrainCategory.RIVER && y >= alpine.treeline()) {
+            if (y >= alpine.snowLine()) {
+                return SurfaceKind.SNOW;
+            }
+            if (y >= alpine.rockLine() || slope >= alpine.rockSlope()) {
+                return alpineBand(x, z, y, alpine);
+            }
+        }
+
+        if (kind == SurfaceKind.GRASS) {
+            boolean snowy = (terrain.climateSnow() && temperature < s.snowTemperature())
+                    || (terrain.altitudeSnow() && y > s.snowLine());
+            if (snowy) {
+                kind = SurfaceKind.SNOW;
+            } else if (slope > s.slopeStone()) {
+                kind = SurfaceKind.STONE;
+            }
+        }
+        return kind;
+    }
+
+    /** Alternating stone/gravel strata above the rock line. */
+    private SurfaceKind alpineBand(int x, int z, int y, HeightmapSettings.Surface.Alpine alpine) {
+        int band = Math.floorDiv(y, Math.max(1, alpine.bandStep()));
+        int hash = ((x * 73856093) ^ (z * 19349663) ^ (y * 83492791)) & 7;
+        double jitter = hash / 7.0;
+        boolean stone = ((band & 1) == 0) == (jitter < alpine.bandStrength());
+        return stone ? SurfaceKind.STONE : SurfaceKind.GRAVEL;
+    }
+
+    private SurfaceKind oceanKind(ColumnInfo info, int y) {
+        HeightmapSettings.Oceans o = settings.landform().oceans();
+        int depth = settings.seaLevel() - y;
+        double shelfTop = settings.seaLevel() - o.shelfDepth();
+        double abyssTop = settings.seaLevel() - settings.continents().oceanFloor();
+        if (info.oceanShelf() > 0.55 && depth < shelfTop * 1.1) {
+            return SurfaceKind.SAND;
+        }
+        if (depth < shelfTop * 0.6) {
+            return SurfaceKind.SAND;
+        }
+        if (depth < shelfTop) {
+            return SurfaceKind.GRAVEL;
+        }
+        if (depth < abyssTop * 0.85) {
+            return SurfaceKind.GRAVEL;
+        }
+        return SurfaceKind.DEEPSLATE;
     }
 
     private int slope(int x, int z) {
@@ -864,8 +1218,16 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                                    net.minecraft.core.BlockPos pos) {
         ColumnInfo info = columnInfo(pos.getX(), pos.getZ());
         lines.add("Heightmap: h=" + String.format("%.1f", info.height())
+                + " top=" + String.format("%.1f", info.height())
+                + " mountain=" + String.format("%.1f", info.mountain())
+                + " mask=" + String.format("%.2f", info.mountainMask())
                 + " continent=" + String.format("%.2f", info.continentalness())
                 + " river=" + String.format("%.2f", info.riverMask())
+                + " plains=" + String.format("%.2f", info.plainsMask())
+                + " basin=" + String.format("%.2f", info.basinMask())
+                + " lake=" + String.format("%.1f", info.basinWater())
+                + " plateau=" + String.format("%.2f", info.plateauMask())
+                + " shelf=" + String.format("%.2f", info.oceanShelf())
                 + " sea=" + settings.seaLevel()
                 + " caves=" + settings.caves().enabled());
     }
@@ -895,7 +1257,21 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                         new NoiseField(seed + 0xAD2F4B6C8E901357L),
                         new NoiseField(seed + 0xBE3A5C7D9F012468L),
                         new NoiseField(seed + 0xCF4B6D8E0A123579L),
-                        new NoiseField(seed + 0xDA5C7E9F1B234680L));
+                        new NoiseField(seed + 0xDA5C7E9F1B234680L),
+                        new NoiseField(seed + 0xE16D8FA02C345791L),
+                        new NoiseField(seed + 0xF27E90A13D456802L),
+                        new NoiseField(seed + 0x038FA1B24E567913L),
+                        new NoiseField(seed + 0x1490B2C35F678A24L),
+                        new NoiseField(seed + 0x25A1C3D46A789B35L),
+                        new NoiseField(seed + 0x36B2D4E57B89AC46L),
+                        new NoiseField(seed + 0x47C3E5F68C9ABD57L),
+                        new NoiseField(seed + 0x58D4F6079DABCE68L),
+                        new NoiseField(seed + 0x69E50718AECDF079L),
+                        new NoiseField(seed + 0x7AF61829BFCDE08AL),
+                        new NoiseField(seed + 0x8B07293AC0DEF19BL),
+                        new NoiseField(seed + 0x9C183A4BD1EF020CL),
+                        new NoiseField(seed + 0xAD294B5CE2F0131DL),
+                        new NoiseField(seed + 0xBE3A5C6DF301242EL));
             }
             return noises;
         }
@@ -905,7 +1281,13 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                           NoiseField erosion, NoiseField river, NoiseField warp,
                           NoiseField temperature, NoiseField humidity, NoiseField climateErosion,
                           NoiseField weirdness, NoiseField caveCheese,
-                          NoiseField caveSpaghetti1, NoiseField caveSpaghetti2) {
+                          NoiseField caveSpaghetti1, NoiseField caveSpaghetti2,
+                          NoiseField mountainRange, NoiseField mountainCrest, NoiseField foothill,
+                          NoiseField overhang,
+                          NoiseField plains, NoiseField plainsDetail, NoiseField hillWarp,
+                          NoiseField basin, NoiseField plateau, NoiseField plateauDetail,
+                          NoiseField oceanDetail, NoiseField oceanRidge, NoiseField oceanSeamount,
+                          NoiseField oceanTrench) {
     }
 
     private static long key(int x, int z) {

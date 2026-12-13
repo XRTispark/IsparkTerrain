@@ -29,7 +29,72 @@
         "amplitude": 1800.0,
         "mountain_start": -0.05,
         "mountain_full": 0.45,
-        "erosion_scale": 0.0012
+        "erosion_scale": 0.0012,
+        "mountains": {
+          "enabled": true,
+          "range_scale": 0.00055,
+          "range_start": -0.5,
+          "range_full": 0.1,
+          "crest_scale": 0.0048,
+          "crest_sharpness": 1.6,
+          "peak_amplitude": 500.0,
+          "foothill_width": 0.18,
+          "foothill_height": 280.0
+        },
+        "volumetric": {
+          "enabled": true,
+          "strength": 0.55,
+          "depth": 56.0,
+          "scale": 0.007,
+          "vertical_scale": 0.012,
+          "min_mask": 0.35
+        },
+        "lowlands": {
+          "plains": {
+            "enabled": true,
+            "scale": 0.0009,
+            "flatten": 0.85,
+            "roughness": 4.0
+          },
+          "hills": {
+            "enabled": true,
+            "warp_scale": 0.0015,
+            "warp_amount": 60.0,
+            "octaves": 4
+          },
+          "basins": {
+            "enabled": true,
+            "scale": 0.0011,
+            "threshold": -0.35,
+            "depth": 45.0,
+            "lake": true,
+            "lake_fill": 0.55
+          },
+          "plateaus": {
+            "enabled": true,
+            "scale": 0.0008,
+            "rise": 260.0,
+            "roughness": 8.0,
+            "terrace_step": 20,
+            "terrace_strength": 0.6
+          }
+        },
+        "oceans": {
+          "enabled": true,
+          "shelf_depth": -70.0,
+          "shelf_width": 0.03,
+          "slope_width": 0.12,
+          "abyss_roughness": 28.0,
+          "detail_scale": 0.0025,
+          "ridge_scale": 0.0012,
+          "ridge_amplitude": 160.0,
+          "seamount_scale": 0.0032,
+          "seamount_amplitude": 140.0,
+          "seamount_threshold": 0.62,
+          "trench_scale": 0.0011,
+          "trench_width": 0.04,
+          "trench_depth": 60.0
+        }
       },
       "rivers": {
         "enabled": true,
@@ -75,6 +140,15 @@
           "mycelium": "minecraft:mycelium",
           "podzol": "minecraft:podzol",
           "red_sand": "minecraft:red_sand"
+        },
+        "alpine": {
+          "enabled": true,
+          "treeline": 520,
+          "rock_line": 760,
+          "snow_line": 940,
+          "band_step": 24,
+          "band_strength": 0.55,
+          "rock_slope": 8
         }
       },
       "deep_dark": {

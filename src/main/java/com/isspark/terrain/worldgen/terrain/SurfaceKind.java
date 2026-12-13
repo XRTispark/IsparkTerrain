@@ -31,5 +31,7 @@ public enum SurfaceKind {
      * The depth switch needs the column's Y, so it is resolved per column
      * rather than per type.
      */
-    OCEAN
+    OCEAN,
+    /** Abyssal ocean floor: bare deepslate. */
+    DEEPSLATE
 }

@@ -95,10 +95,15 @@ public record HeightmapSettings(
             double amplitude,
             double mountainStart,
             double mountainFull,
-            double erosionScale) {
+            double erosionScale,
+            Mountains mountains,
+            Volumetric volumetric,
+            Lowlands lowlands,
+            Oceans oceans) {
 
         public static final Landform DEFAULT = new Landform(
-                0.0018, 5, 0.5, 1.1, 1800.0, -0.05, 0.45, 0.0012);
+                0.0018, 5, 0.5, 1.1, 1800.0, -0.05, 0.45, 0.0012,
+                Mountains.DEFAULT, Volumetric.DEFAULT, Lowlands.DEFAULT, Oceans.DEFAULT);
 
         public static final Codec<Landform> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.DOUBLE.optionalFieldOf("scale", 0.0018).forGetter(Landform::scale),
@@ -108,8 +113,196 @@ public record HeightmapSettings(
                 Codec.DOUBLE.optionalFieldOf("amplitude", 1800.0).forGetter(Landform::amplitude),
                 Codec.DOUBLE.optionalFieldOf("mountain_start", -0.05).forGetter(Landform::mountainStart),
                 Codec.DOUBLE.optionalFieldOf("mountain_full", 0.45).forGetter(Landform::mountainFull),
-                Codec.DOUBLE.optionalFieldOf("erosion_scale", 0.0012).forGetter(Landform::erosionScale)
+                Codec.DOUBLE.optionalFieldOf("erosion_scale", 0.0012).forGetter(Landform::erosionScale),
+                Mountains.CODEC.optionalFieldOf("mountains", Mountains.DEFAULT)
+                        .forGetter(Landform::mountains),
+                Volumetric.CODEC.optionalFieldOf("volumetric", Volumetric.DEFAULT)
+                        .forGetter(Landform::volumetric),
+                Lowlands.CODEC.optionalFieldOf("lowlands", Lowlands.DEFAULT)
+                        .forGetter(Landform::lowlands),
+                Oceans.CODEC.optionalFieldOf("oceans", Oceans.DEFAULT)
+                        .forGetter(Landform::oceans)
         ).apply(instance, Landform::new));
+    }
+
+    /**
+     * Mountain range structure: connected ranges, sharp crests and a broad
+     * foothill apron. Disabled by default so old worlds keep the classic
+     * single-noise mountain.
+     */
+    public record Mountains(
+            boolean enabled,
+            double rangeScale,
+            double rangeStart,
+            double rangeFull,
+            double crestScale,
+            double crestSharpness,
+            double peakAmplitude,
+            double foothillWidth,
+            double foothillHeight) {
+
+        public static final Mountains DEFAULT = new Mountains(
+                false, 0.00055, -0.1, 0.35, 0.0048, 1.6, 520.0, 0.18, 240.0);
+
+        public static final Codec<Mountains> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Mountains::enabled),
+                Codec.DOUBLE.optionalFieldOf("range_scale", 0.00055).forGetter(Mountains::rangeScale),
+                Codec.DOUBLE.optionalFieldOf("range_start", -0.1).forGetter(Mountains::rangeStart),
+                Codec.DOUBLE.optionalFieldOf("range_full", 0.35).forGetter(Mountains::rangeFull),
+                Codec.DOUBLE.optionalFieldOf("crest_scale", 0.0048).forGetter(Mountains::crestScale),
+                Codec.DOUBLE.optionalFieldOf("crest_sharpness", 1.6)
+                        .forGetter(Mountains::crestSharpness),
+                Codec.DOUBLE.optionalFieldOf("peak_amplitude", 520.0)
+                        .forGetter(Mountains::peakAmplitude),
+                Codec.DOUBLE.optionalFieldOf("foothill_width", 0.18)
+                        .forGetter(Mountains::foothillWidth),
+                Codec.DOUBLE.optionalFieldOf("foothill_height", 240.0)
+                        .forGetter(Mountains::foothillHeight)
+        ).apply(instance, Mountains::new));
+    }
+
+    /**
+     * Voxel density used inside mountains so cliffs can overhang instead of
+     * being a pure column. Only affects the top {@code depth} blocks.
+     */
+    public record Volumetric(
+            boolean enabled,
+            double strength,
+            double depth,
+            double scale,
+            double verticalScale,
+            double minMask) {
+
+        public static final Volumetric DEFAULT = new Volumetric(
+                false, 0.55, 56.0, 0.007, 0.012, 0.35);
+
+        public static final Codec<Volumetric> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Volumetric::enabled),
+                Codec.DOUBLE.optionalFieldOf("strength", 0.55).forGetter(Volumetric::strength),
+                Codec.DOUBLE.optionalFieldOf("depth", 56.0).forGetter(Volumetric::depth),
+                Codec.DOUBLE.optionalFieldOf("scale", 0.007).forGetter(Volumetric::scale),
+                Codec.DOUBLE.optionalFieldOf("vertical_scale", 0.012)
+                        .forGetter(Volumetric::verticalScale),
+                Codec.DOUBLE.optionalFieldOf("min_mask", 0.35).forGetter(Volumetric::minMask)
+        ).apply(instance, Volumetric::new));
+    }
+
+    /** Plains / hills / basins / plateaus layered on the lowlands. */
+    public record Lowlands(Plains plains, Hills hills, Basins basins, Plateaus plateaus) {
+
+        public static final Lowlands DEFAULT = new Lowlands(
+                Plains.DEFAULT, Hills.DEFAULT, Basins.DEFAULT, Plateaus.DEFAULT);
+
+        public static final Codec<Lowlands> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Plains.CODEC.optionalFieldOf("plains", Plains.DEFAULT).forGetter(Lowlands::plains),
+                Hills.CODEC.optionalFieldOf("hills", Hills.DEFAULT).forGetter(Lowlands::hills),
+                Basins.CODEC.optionalFieldOf("basins", Basins.DEFAULT).forGetter(Lowlands::basins),
+                Plateaus.CODEC.optionalFieldOf("plateaus", Plateaus.DEFAULT)
+                        .forGetter(Lowlands::plateaus)
+        ).apply(instance, Lowlands::new));
+    }
+
+    public record Plains(boolean enabled, double scale, double flatten, double roughness) {
+
+        public static final Plains DEFAULT = new Plains(false, 0.0009, 0.75, 8.0);
+
+        public static final Codec<Plains> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Plains::enabled),
+                Codec.DOUBLE.optionalFieldOf("scale", 0.0009).forGetter(Plains::scale),
+                Codec.DOUBLE.optionalFieldOf("flatten", 0.75).forGetter(Plains::flatten),
+                Codec.DOUBLE.optionalFieldOf("roughness", 8.0).forGetter(Plains::roughness)
+        ).apply(instance, Plains::new));
+    }
+
+    public record Hills(boolean enabled, double warpScale, double warpAmount, int octaves) {
+
+        public static final Hills DEFAULT = new Hills(false, 0.0015, 60.0, 4);
+
+        public static final Codec<Hills> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Hills::enabled),
+                Codec.DOUBLE.optionalFieldOf("warp_scale", 0.0015).forGetter(Hills::warpScale),
+                Codec.DOUBLE.optionalFieldOf("warp_amount", 60.0).forGetter(Hills::warpAmount),
+                Codec.intRange(1, 8).optionalFieldOf("octaves", 4).forGetter(Hills::octaves)
+        ).apply(instance, Hills::new));
+    }
+
+    public record Basins(boolean enabled, double scale, double threshold, double depth,
+                         boolean lake, double lakeFill) {
+
+        public static final Basins DEFAULT = new Basins(
+                false, 0.0011, -0.15, 45.0, true, 0.55);
+
+        public static final Codec<Basins> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Basins::enabled),
+                Codec.DOUBLE.optionalFieldOf("scale", 0.0011).forGetter(Basins::scale),
+                Codec.DOUBLE.optionalFieldOf("threshold", -0.15).forGetter(Basins::threshold),
+                Codec.DOUBLE.optionalFieldOf("depth", 45.0).forGetter(Basins::depth),
+                Codec.BOOL.optionalFieldOf("lake", true).forGetter(Basins::lake),
+                Codec.DOUBLE.optionalFieldOf("lake_fill", 0.55).forGetter(Basins::lakeFill)
+        ).apply(instance, Basins::new));
+    }
+
+    public record Plateaus(boolean enabled, double scale, double rise, double roughness,
+                           int terraceStep, double terraceStrength) {
+
+        public static final Plateaus DEFAULT = new Plateaus(
+                false, 0.0008, 260.0, 15.0, 20, 0.7);
+
+        public static final Codec<Plateaus> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Plateaus::enabled),
+                Codec.DOUBLE.optionalFieldOf("scale", 0.0008).forGetter(Plateaus::scale),
+                Codec.DOUBLE.optionalFieldOf("rise", 260.0).forGetter(Plateaus::rise),
+                Codec.DOUBLE.optionalFieldOf("roughness", 15.0).forGetter(Plateaus::roughness),
+                Codec.intRange(0, 64).optionalFieldOf("terrace_step", 20)
+                        .forGetter(Plateaus::terraceStep),
+                Codec.DOUBLE.optionalFieldOf("terrace_strength", 0.7)
+                        .forGetter(Plateaus::terraceStrength)
+        ).apply(instance, Plateaus::new));
+    }
+
+    /** Full ocean profile: shelf, slope, abyssal plain, ridges, seamounts, trenches. */
+    public record Oceans(
+            boolean enabled,
+            double shelfDepth,
+            double shelfWidth,
+            double slopeWidth,
+            double abyssRoughness,
+            double detailScale,
+            double ridgeScale,
+            double ridgeAmplitude,
+            double seamountScale,
+            double seamountAmplitude,
+            double seamountThreshold,
+            double trenchScale,
+            double trenchWidth,
+            double trenchDepth) {
+
+        public static final Oceans DEFAULT = new Oceans(
+                false, -70.0, 0.14, 0.23, 28.0, 0.0025,
+                0.0012, 160.0, 0.0032, 140.0, 0.62,
+                0.0011, 0.04, 60.0);
+
+        public static final Codec<Oceans> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Oceans::enabled),
+                Codec.DOUBLE.optionalFieldOf("shelf_depth", -70.0).forGetter(Oceans::shelfDepth),
+                Codec.DOUBLE.optionalFieldOf("shelf_width", 0.14).forGetter(Oceans::shelfWidth),
+                Codec.DOUBLE.optionalFieldOf("slope_width", 0.23).forGetter(Oceans::slopeWidth),
+                Codec.DOUBLE.optionalFieldOf("abyss_roughness", 28.0)
+                        .forGetter(Oceans::abyssRoughness),
+                Codec.DOUBLE.optionalFieldOf("detail_scale", 0.0025).forGetter(Oceans::detailScale),
+                Codec.DOUBLE.optionalFieldOf("ridge_scale", 0.0012).forGetter(Oceans::ridgeScale),
+                Codec.DOUBLE.optionalFieldOf("ridge_amplitude", 160.0)
+                        .forGetter(Oceans::ridgeAmplitude),
+                Codec.DOUBLE.optionalFieldOf("seamount_scale", 0.0032)
+                        .forGetter(Oceans::seamountScale),
+                Codec.DOUBLE.optionalFieldOf("seamount_amplitude", 140.0)
+                        .forGetter(Oceans::seamountAmplitude),
+                Codec.DOUBLE.optionalFieldOf("seamount_threshold", 0.62)
+                        .forGetter(Oceans::seamountThreshold),
+                Codec.DOUBLE.optionalFieldOf("trench_scale", 0.0011).forGetter(Oceans::trenchScale),
+                Codec.DOUBLE.optionalFieldOf("trench_width", 0.04).forGetter(Oceans::trenchWidth),
+                Codec.DOUBLE.optionalFieldOf("trench_depth", 60.0).forGetter(Oceans::trenchDepth)
+        ).apply(instance, Oceans::new));
     }
 
     /** Warped river network carved into the base height. */
@@ -180,10 +373,11 @@ public record HeightmapSettings(
             double snowTemperature,
             int snowLine,
             int slopeStone,
-            Blocks blocks) {
+            Blocks blocks,
+            Alpine alpine) {
 
         public static final Surface DEFAULT = new Surface(
-                true, 1, 4, 0.15, 620, 6, Blocks.DEFAULT);
+                true, 1, 4, 0.15, 620, 6, Blocks.DEFAULT, Alpine.DEFAULT);
 
         public static final Codec<Surface> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.BOOL.optionalFieldOf("enabled", true).forGetter(Surface::enabled),
@@ -192,8 +386,34 @@ public record HeightmapSettings(
                 Codec.DOUBLE.optionalFieldOf("snow_temperature", 0.15).forGetter(Surface::snowTemperature),
                 Codec.INT.optionalFieldOf("snow_line", 620).forGetter(Surface::snowLine),
                 Codec.INT.optionalFieldOf("slope_stone", 6).forGetter(Surface::slopeStone),
-                Blocks.CODEC.optionalFieldOf("blocks", Blocks.DEFAULT).forGetter(Surface::blocks)
+                Blocks.CODEC.optionalFieldOf("blocks", Blocks.DEFAULT).forGetter(Surface::blocks),
+                Alpine.CODEC.optionalFieldOf("alpine", Alpine.DEFAULT).forGetter(Surface::alpine)
         ).apply(instance, Surface::new));
+
+        /**
+         * High-altitude materials and biome stamping: below {@code treeline}
+         * nothing changes, between treeline and rock line grass survives on
+         * gentle slopes, above the rock line bare banded rock, above the snow
+         * line permanent snow.
+         */
+        public record Alpine(boolean enabled, int treeline, int rockLine, int snowLine,
+                             int bandStep, double bandStrength, int rockSlope) {
+
+            public static final Alpine DEFAULT = new Alpine(false, 520, 780, 980, 24, 0.55, 8);
+
+            public static final Codec<Alpine> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                    Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Alpine::enabled),
+                    Codec.INT.optionalFieldOf("treeline", 520).forGetter(Alpine::treeline),
+                    Codec.INT.optionalFieldOf("rock_line", 780).forGetter(Alpine::rockLine),
+                    Codec.INT.optionalFieldOf("snow_line", 980).forGetter(Alpine::snowLine),
+                    Codec.intRange(1, 128).optionalFieldOf("band_step", 24)
+                            .forGetter(Alpine::bandStep),
+                    Codec.DOUBLE.optionalFieldOf("band_strength", 0.55)
+                            .forGetter(Alpine::bandStrength),
+                    Codec.intRange(0, 32).optionalFieldOf("rock_slope", 8)
+                            .forGetter(Alpine::rockSlope)
+            ).apply(instance, Alpine::new));
+        }
 
         public record Blocks(
                 ResourceLocation stone,

@@ -10,6 +10,26 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 > 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
 > 本 README 面向使用者。
 
+## v1.0.0 更新（2026-12）
+
+完成两轮地形真实化（山脉结构 + 平原/丘陵/盆地/高原/海洋）。新增参数全部可选，旧存档逐格不变。
+
+- **山脉结构**：`landform.mountains` 把山脊连接成山系（range mask），叠加山脊 crest 与山麓 foothill；
+  `landform.volumetric` 在每列顶部 56 格用 3D 密度制造悬崖/岩檐悬垂；`surface.alpine` 提供林线、
+  岩线、雪线与层状岩带，并在高处 stamp `snowy_slopes` / `stony_peaks` / `frozen_peaks`。
+- **低地**：`landform.lowlands.plains` 压平高频丘陵（保留数格缓起伏）；`hills` 加域扭曲；
+  `basins` 生成内陆盆地与湖（`ColumnInfo.basinWater` 水位，不新增 water feature）；
+  `plateaus` 用抬升面 + 窄边缘 + 阶梯量化形成平顶陡坎。
+- **海洋**：`landform.oceans` 给出大陆架 → 大陆坡 → 深海平原 → 洋中脊/海山 → 海沟剖面；
+  海床按深度铺沙/砾/深板岩；海沟钳制在岩浆面以上（`lava_level + 8`）。
+- **设置页**：新增 `Mountains` / `Lowlands` / `Oceans` 三个 tab（共 11 组，按 tab 行数动态布局），
+  所有新参数可在 GUI 调整。
+- **兼容**：所有新 `enabled` 在代码里缺省 `false`；打包 `overworld.json` 显式 `true`；
+  旧存档缺少字段时走原算法，9216 列逐格 **exact 100%**。
+- **离线验收**（seed 12345，96×96@128）：p50 **89** / p90 **600** / p99 **972** / max **1472**；
+  陆地 **43.9%**；海洋 shelf **44.9%** / abyss **41.8%**；plains **13.8%** / basin **2.9%** /
+  plateau **5.8%**；盆地湖 **15.4%**；深海群系与 `shelf<0.15` 对齐 **100%**。
+
 ## v0.8.0 更新（2026-12）
 
 新增**模组设置页**，把原先只能靠 `-D` 系统属性调的参数搬进 GUI，并持久化到

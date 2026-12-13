@@ -1,4 +1,4 @@
-# 高度图地形生成器（v0.5.0）
+# 高度图地形生成器（v1.0.0）
 
 主世界不再走 `minecraft:noise` + `noise_router`，而是由本模组自己的
 `issparkterrain:heightmap` `ChunkGenerator` 生成。整条地形是一个**可序列化的参数集**
@@ -12,6 +12,10 @@
                └─> biome continentalness（和真实陆地严格对齐）
 
 2D hills/ridge ─> mountain mask（continentalness × erosion）
+2D range/crest ─> 山系 / 山脊 / 山麓（landform.mountains）
+3D overhang ─> 山顶 56 格体积密度（landform.volumetric）
+2D lowlands ─> 平原压平 / 盆地湖 / 高原阶梯（landform.lowlands）
+2D ocean ─> shelf/slope/abyss/ridge/seamount/trench（landform.oceans）
 2D warped noise ─> river mask ─┬─> carve（河谷）
                                ├─> 水面（海平面或本地水位）
                                └─> weirdness=0（river 群系跟随河道）
@@ -66,6 +70,54 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | `mountain_start` / `mountain_full` | -0.05 / 0.45 | 大陆度低于 start 无山，高于 full 满山 |
 | `erosion_scale` | 0.0012 | 侵蚀噪声频率；侵蚀低处山体打折 35% |
 
+### 2.3.1 `landform.mountains`（v1.0.0）
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | false（打包 true） | 开启后山脊由 range mask 连成山系 |
+| `range_scale` | 0.00055 | 山系低频噪声频率 |
+| `range_start` / `range_full` | -0.5 / 0.1 | range 噪声低于 start 无山、高于 full 满山 |
+| `crest_scale` / `crest_sharpness` | 0.0048 / 1.6 | 山脊 crest 频率与尖锐度 |
+| `peak_amplitude` | 500 | crest 额外峰高（格） |
+| `foothill_width` | 0.18 | 山麓在 continentalness 上的过渡宽度 |
+| `foothill_height` | 280 | 山麓最大抬升（格） |
+
+`landform.volumetric`：
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | false（打包 true） | 顶部体积密度悬垂 |
+| `strength` | 0.55 | 3D 噪声对密度的影响 |
+| `depth` | 56 | 参与重算的顶部厚度（格） |
+| `scale` / `vertical_scale` | 0.007 / 0.012 | 3D 噪声水平/垂直频率 |
+| `min_mask` | 0.35 | 低于该 mountain mask 不产生悬垂 |
+
+### 2.3.2 `landform.lowlands`（v1.0.0）
+
+| 组 / 字段 | 默认 | 说明 |
+|---|---|---|
+| `plains.enabled` | false（打包 true） | 压平丘陵高频 |
+| `plains.scale` / `flatten` / `roughness` | 0.0009 / 0.85 / 4 | 平坦度噪声、压平比例、残余缓起伏 |
+| `hills.enabled` | false（打包 true） | 丘陵域扭曲 |
+| `hills.warp_scale` / `warp_amount` / `octaves` | 0.0015 / 60 / 4 | 扭曲频率、幅度、fBm 层数 |
+| `basins.enabled` | false（打包 true） | 内陆盆地 |
+| `basins.scale` / `threshold` / `depth` | 0.0011 / -0.35 / 45 | 频率、成盆阈值、最大下切 |
+| `basins.lake` / `lake_fill` | true / 0.55 | 是否成湖、湖面占盆深比例 |
+| `plateaus.enabled` | false（打包 true） | 高原 |
+| `plateaus.scale` / `rise` / `roughness` | 0.0008 / 260 / 8 | 掩码频率、抬升、顶面起伏 |
+| `plateaus.terrace_step` / `terrace_strength` | 20 / 0.6 | 阶梯高度、量化强度 |
+
+### 2.3.3 `landform.oceans`（v1.0.0）
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | false（打包 true） | 用完整海洋剖面替换洋底常数 |
+| `shelf_depth` / `shelf_width` / `slope_width` | -70 / 0.03 / 0.12 | 大陆架高度与离岸宽度 |
+| `abyss_roughness` / `detail_scale` | 28 / 0.0025 | 深海平原起伏与细节频率 |
+| `ridge_scale` / `ridge_amplitude` | 0.0012 / 160 | 洋中脊 |
+| `seamount_scale` / `seamount_amplitude` / `seamount_threshold` | 0.0032 / 140 / 0.62 | 海山 |
+| `trench_scale` / `trench_width` / `trench_depth` | 0.0011 / 0.04 / 60 | 海沟；底部钳制在 `lava_level + 8` |
+
 ### 2.4 `rivers`
 
 | 字段 | 默认 | 说明 |
@@ -104,6 +156,19 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | `slope_stone` | 6 | 相邻列高差大于该值时露石（陡坡不铺草） |
 | `blocks` | 见 JSON | 可替换 stone/deepslate/bedrock/water/lava/grass/dirt/sand/gravel/sandstone/terracotta/snow/mycelium/podzol/red_sand 的方块 id |
 
+### 2.6.1 `surface.alpine`（v1.0.0）
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | false（打包 true） | 高海拔材质与群系 stamp |
+| `treeline` | 520 | 低于该 Y 保持原群系表层 |
+| `rock_line` | 760 | 高于该 Y（或坡度 ≥ `rock_slope`）露岩 |
+| `snow_line` | 940 | 高于该 Y 永久积雪 |
+| `band_step` / `band_strength` | 24 / 0.55 | 岩层条带厚度与石/砾比例 |
+| `rock_slope` | 8 | 陡坡露岩阈值（相邻列高差） |
+
+高海拔列会额外 stamp `snowy_slopes` / `stony_peaks` / `frozen_peaks`，避免山峰仍显示森林群系。
+
 ### 2.7 `deep_dark`
 
 | 字段 | 默认 | 说明 |
@@ -135,6 +200,7 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 
 | 参数集 | p50 | p90 | p99 | max | 陆地(≥165) |
 |---|---|---|---|---|---|
+| v1.0.0 默认（山脉+低地+海洋） | 89 | 600 | 972 | 1472 | 43.9% |
 | 默认 | -200 | 586 | 967 | 1299 | 36.0% |
 | `alpine`：`land_height=560`、`amplitude=2600`、`sea_level=240`、关河 | -94 | 1512 | 1520 | 1520 | 46.6% |
 | `archipelago`：`shore=0.16`、`ocean_floor=-620`、`land_height=120`、`amplitude=450` | -496 | 171 | 303 | 398 | 10.2% |
@@ -172,6 +238,11 @@ python tools/heightmap_probe.py --grid 96 --spacing 128 --seed 12345 \
 
 ## 7. 已知限制
 
+- **体积悬垂只作用于山顶**：`landform.volumetric` 只重算每列顶部 `depth` 格，深处仍为实心；
+  它不会生成完全脱离山体的浮空岛。
+- **2D 高原边缘**：高原仍是高度场（抬升面 + 窄边缘 + 阶梯量化），没有 3D 台地洞穴或悬垂。
+- **海沟/海山**：海沟钳制在 `lava_level + 8`；大陆架宽度用离岸距离衡量，深海群系仍按原
+  `biomeContinent` 映射，物理深海与 `deep_*` 群系在默认宽度下 100% 对齐（`shelf<0.15`）。
 - **DH / Voxy**：本机无 GPU，未实机。生成器实现了完整的 `getBaseHeight` / `getBaseColumn`，
   服务端结构与 LOD 查询有正确数据；但 LOD 模组是否直接读取自定义 `ChunkGenerator` 仍需客户端实机确认。
 - **内存**：2048 高度 × 128 个 section/区块，`forceload` 150+ 区块并在 2 GiB 堆上保存会 OOM。

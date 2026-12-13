@@ -16,12 +16,12 @@ import csv
 import pathlib
 
 
-def read_csv(path: pathlib.Path) -> dict[tuple[int, int], int]:
+def read_csv(path: pathlib.Path, value: str = "surface") -> dict[tuple[int, int], int]:
     out: dict[tuple[int, int], int] = {}
     with path.open(encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh):
             try:
-                out[(int(row["x"]), int(row["z"]))] = int(row["surface"])
+                out[(int(row["x"]), int(row["z"]))] = int(float(row[value]))
             except (KeyError, TypeError, ValueError):
                 continue
     return out
@@ -33,13 +33,15 @@ def main() -> int:
     ap.add_argument("b")
     ap.add_argument("label_a", nargs="?", default="a")
     ap.add_argument("label_b", nargs="?", default="b")
+    ap.add_argument("--value", default="surface",
+                    help="column to compare (surface or height)")
     ap.add_argument("--drop", type=int, default=None,
                     help="ignore columns whose |diff| exceeds this (structures)")
     ap.add_argument("--worst", type=int, default=5)
     args = ap.parse_args()
 
-    a = read_csv(pathlib.Path(args.a))
-    b = read_csv(pathlib.Path(args.b))
+    a = read_csv(pathlib.Path(args.a), args.value)
+    b = read_csv(pathlib.Path(args.b), args.value)
     keys = sorted(set(a) & set(b))
     if not keys:
         print("no overlapping (x, z) columns")
