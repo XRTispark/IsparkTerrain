@@ -1292,3 +1292,88 @@ ArrayIndexOutOfBoundsException: Index -1 out of bounds for length 192
 4. `surface_rule` 里的 `{"absolute": Y}` → `{"above_bottom": Y + 64}`
 5. `overworld_amplified/depth.json` 的 spline（重新拟合，不要手改）
 6. 熔岩线由 Mixin 自动跟随 `min_y`，无需改（除非你移除 Mixin）
+
+---
+
+## 12. v0.5.0：自定义高度图生成器
+
+### 12.1 为什么换掉 noise_router
+
+v0.4.x 的所有地形都锁在 `noise_settings/overworld.json` 的 `noise_router` 里：
+`river_height_window` 只能改绝对 Y，G9 只能做"相对地表"的 spline 近似；G2 只能绕开
+`depth`；想换一种地形（群岛、台地、巨型山系）必须重写整套 density_function 并重新拟合
+每一个 spline。v0.5.0 改成自己实现 `ChunkGenerator`，参数直接进 dimension JSON。
+
+### 12.2 文件
+
+| 文件 | 作用 |
+|---|---|
+| `worldgen/heightmap/HeightmapSettings.java` | 可序列化参数（continent/landform/rivers/caves/surface/deep_dark），全部 `optionalFieldOf` |
+| `worldgen/heightmap/NoiseField.java` | 自带种子置换表的 2D/3D Perlin + fBm/ridged，不依赖 MC 噪声注册表 |
+| `worldgen/heightmap/HeightmapChunkGenerator.java` | `ChunkGenerator` 实现：列模型、地形填充、洞穴网格、表层、climate sampler、deep_dark pass |
+| `IsparkTerrain.java` | 注册 `issparkterrain:heightmap` 到 `BuiltInRegistries.CHUNK_GENERATOR` |
+| `data/minecraft/dimension/overworld.json` | `generator.type = issparkterrain:heightmap` + 完整 settings + 原 134 条 multi_noise |
+
+### 12.3 关键实现点
+
+- **列模型唯一**：`ColumnInfo(height, uncarved, riverMask, continentalness, temperature)`
+  被地形、水面、群系、表层共用；`columnCache`（上限 2^18，超过即清空）保证
+  `getBaseHeight`/`buildSurface`/`fillFromNoise` 不重复算 fBm。
+- **世界种子**：`createState(..., seed)` 里记录；`getBaseHeight` 等没有 seed 参数，
+  因此这是唯一可靠的注入点。`createState` 同时清空 `noises`/`climateSampler`/`columnCache`。
+- **气候采样器**：自定义 `Climate.Sampler`，六个轴都是 `DensityFunction`。注意
+  `Climate.Sampler.sample` 内部会把 quart 坐标 `QuartPos.toBlock`，所以
+  `DensityFunction.compute` 收到的已经是**方块坐标**；第一版多乘了一次 4，
+  导致群系整体偏移、河群系选不中（已修，见 12.5）。
+- **河流三合一**：同一个 `riverMask` 驱动刻槽、水面（`water_above_sea` 时本地水位）、
+  `weirdness=0`。`weirdness` 在河道外强制 `|w|≥0.05`，避免 near-zero 等值线产生假河。
+- **洞穴**：`cheese`（fBm×1.8−threshold）和 `spaghetti`（两条 3D 噪声的等值线）取 max，
+  在 5×5×257 的 (4,8,4) 网格上采样后三线性插值；`surface_clearance` 内直接返回 false。
+- **deep_dark**：`applyDeepDark` 把 `qy <= floor((surface-depth)/4)` 的 biome 统一写成
+  deep_dark；不再依赖 multi_noise 的绝对 depth 轴，也不依赖 `BiomeDepthNormalizer`。
+- **表层**：按群系路径 + 温度 + 海拔 + 坡度选草/沙/砂岩/砾石/陶瓦/雪/石；
+  水下 24 格以深用砾石；陡坡（相邻高差 > `slope_stone`）露石。
+- **结构**：矿井/要塞的 `StructureY.placeAtAnchor` 仍然调用 `getBaseHeight`，
+  自定义生成器实现后自动适配；实测 stronghold 1824,336 区块解码出全部 stone_bricks 变体，
+  mineshaft 64,-16。
+
+### 12.4 验证命令与数据
+
+```bash
+# 离线分布（不需要启动游戏）
+python3 tools/heightmap_probe.py --grid 96 --spacing 128 --seed 12345 \
+    --csv build/heightmap.csv
+
+# 游戏内
+sh gradlew runServer --no-daemon        # run/server.properties: level-seed=12345
+python3 tools/rcon_long.py "forceload add -160 -544 -96 -480"
+python3 tools/column_surface.py --world run/world-hm --grid 33 --spacing 4 \
+    --origin-x -256 --origin-z -512 --csv build/river4.csv
+python3 tools/decode_column.py --world run/world-hm -8 -32 0 0
+python3 tools/scan_biomes.py --world run/world-hm --chunk-x -10 --chunk-z -34 --size 5
+```
+
+结果：
+
+- 离线 vs 游戏内 1089 列：差值 p50 0、|diff|≤1 占 100%。
+- 河流 (-128,-512)：水面 370、河床 sand 361..357、水深 ~8；跨河 30–60 格。
+- deep_dark：地表−240 必为 deep_dark、地表−200 为原群系；顶端 ≈ 地表−221。
+- 148 列群系/地形抽样：海洋群系在高地 0 列；深海低地 forest 0 列。
+- 81 新区块 65.2 s（0.80 s/区块，v0.4 同口径 2.99 s/区块）。
+- 三种参数集（默认 / alpine / archipelago）：p90 586 / 1512 / 171，max 1299 / 1520 / 398。
+
+### 12.5 过程中修掉的两个 bug
+
+1. **气候坐标多乘 4**：`Climate.Sampler.sample` 已把 quart 转 block，第一版在
+   `density2d` 里又乘 4，群系按 16 格偏移采样：深海出现 forest、river 群系完全不出现。
+   去掉后 river/frozen_river 正常，`ocean-on-highland` 从 30 列降到 0。
+2. **`column_surface.py` 负数 region 串档**：旧版用 `(cx & 31, cz & 31)` 做键，不同
+   region 的同索引区块互相覆盖，导致负坐标区域误报 "missing"。改成绝对 `(cx, cz)` 后
+   负坐标解码正常。
+
+### 12.6 内存
+
+2048×2048 容器每区块 128 个 section；2 GiB 堆在 forceload 150+ 区块并同时
+`locate structure`/`locate biome` 时会 OOM（保存阶段 `PalettedContainer.pack`）。
+这是测试环境（3.9 GiB 总内存 + Gradle）限制，不是生成器泄漏；正常视距下建议服务端
+`-Xmx4G`，本机验证改用 25–81 区块。

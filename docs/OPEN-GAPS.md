@@ -2,7 +2,25 @@
 
 > 未解决的项在"归属"列写明状态；已关闭的保留一行证据，方便追溯。
 > 证据全部是本仓库实测值（seed 12345，96×96 网格 @128，origin -6144,-6144，9216 列；
-> 结构与瀑布为 `runServer` 全新世界的区块解码）。最后更新：2026-12-13（v0.4.2）。
+> 结构与瀑布为 `runServer` 全新世界的区块解码）。最后更新：2026-12-13（v0.5.0）。
+>
+> **v0.5.0 起主世界换成自定义 `issparkterrain:heightmap` 生成器**（见
+> `docs/HEIGHTMAP-GENERATOR.md`）。下面 G1/G2/G3/G7/G9/G10–G13 是针对旧
+> `noise_router` 管线的记录，保留作历史；新管线的对应状态见本节末尾"v0.5.0 状态"。
+
+***
+
+## 0. v0.5.0 状态
+
+| 项 | 状态 |
+|---|---|
+| 自定义地形生成函数 | ✅ `HeightmapChunkGenerator`，注册 `issparkterrain:heightmap`，主世界 dimension JSON 已切换 |
+| 参数化 / 完整重塑 | ✅ 大陆、山脊、河流、洞穴、表层、深暗层全部进 JSON；默认 / alpine / archipelago 实测 p90 586 / 1512 / 171 |
+| 地形正确性 | ✅ 离线探针 vs 游戏内 1089 列 p50 差 0、|diff|≤1 100%；河流水面/沙床、river 群系、deep_dark 地表−221、stronghold/mineshaft 均实测 |
+| 性能 | ✅ 新区域 0.80 s/区块（旧管线同口径 2.99 s/区块） |
+| DH / Voxy | ⬜ 未实机（无 GPU）；生成器已实现 `getBaseHeight`/`getBaseColumn`，但 LOD 模组是否直接支持自定义 `ChunkGenerator` 需客户端确认 |
+| 原版 carver / surface_rule 数据包 | ⚠️ 不生效：洞穴和表层由生成器参数接管；退回 `minecraft:noise` 可恢复 |
+| 内存 | ⚠️ 2048 高度 × 128 section/区块；服务端建议 `-Xmx4G`，2 GiB 堆在 150+ 区块 + locate 时会 OOM |
 
 ***
 

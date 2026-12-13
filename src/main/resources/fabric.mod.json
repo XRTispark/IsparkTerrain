@@ -3,7 +3,7 @@
   "id": "issparkterrain",
   "version": "${version}",
   "name": "IsparkTerrain",
-  "description": "A terrain generation mod featuring super tall mountains (1000+ blocks), deep ocean trenches, and rivers with elevation changes.",
+  "description": "A fully data-parameterised heightmap ChunkGenerator with 2048-block tall mountains, deep ocean trenches, rivers with elevation changes, 3D caves and a surface-relative deep dark layer.",
   "authors": [
     "Ispark"
   ],

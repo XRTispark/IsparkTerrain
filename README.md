@@ -1,12 +1,32 @@
 # IsparkTerrain
 
 Minecraft **1.21.4** Fabric 模组，提供超高、超大尺度的地形：**2048 格高度容器**，山峰可达 Y≈1500。
+v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerator 生成，地形参数全部写在
+`dimension/overworld.json` 里，改 JSON 就能完整重塑大陆、山脉、河流、洞穴与表层。
 
 > 本项目**只发布 mod（jar）**，不提供独立数据包。所有世界生成数据随 jar 分发。
 
 > **要接着开发？** 先读 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。它记录了完整的
 > 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
 > 本 README 面向使用者。
+
+## v0.5.0 更新（2026-12）
+
+主世界换成**完全自定义的 `issparkterrain:heightmap` ChunkGenerator**：地形不再由原版
+`noise_router` 决定，而是由 `dimension/overworld.json` 里一套可序列化参数生成。改 JSON 就能
+完整重塑地形，不需要改 Java。
+
+| 验收项 | 结果 |
+|---|---|
+| 自定义地形生成函数 | `HeightmapChunkGenerator`（`src/main/java/com/isspark/terrain/worldgen/heightmap/`）：2D 大陆 → 山脊 → 扭曲河网 → 3D 洞穴 → 群系/表层，全部自己算；`fillFromNoise`/`buildSurface`/`getBaseHeight`/`getBaseColumn`/`createBiomes` 共用同一列模型 |
+| 高自定义能力 | 参数覆盖 min_y/height/sea_level、大陆频率/洋底/陆地高度/丘陵、山脊频率/幅度/起始大陆度/侵蚀、河宽/河深/扭曲/山地衰减、洞穴 cheese/spaghetti/地表净空、表层方块与厚度/雪线/陡坡露石、deep_dark 深度；完整参考见 [docs/HEIGHTMAP-GENERATOR.md](docs/HEIGHTMAP-GENERATOR.md) |
+| 可完整重塑 | 9216 列实测：默认 p50 -200 / p90 586 / max 1299；`alpine` p90 1512 / max 1520；`archipelago` p50 -496 / 陆地 10.2%。同一 seed、只改 JSON |
+| 游戏内正确性 | 离线探针 vs 游戏内逐列解码：1089 列 p50 差 0、100% 在 ±1；河流水面/河床沙、river 群系、deep_dark 地表-221、stronghold/mineshaft 均实测 |
+| 性能 | 新区域 81 区块 65.2 s ≈ **0.80 s/区块**（v0.4 同口径 2.99 s/区块） |
+| 真实物理 Pro | 见 [docs/COMPAT.md](docs/COMPAT.md)：自定义生成器是高度图地形，天然无浮空薄壳；近地表 8 格不挖洞；服务端建议 `-Xmx4G` |
+
+验证工具：`python3 tools/heightmap_probe.py --grid 96 --spacing 128 --seed 12345`。
+退回原版噪声管线的方法见 [docs/HEIGHTMAP-GENERATOR.md](docs/HEIGHTMAP-GENERATOR.md) §8。
 
 ## v0.4.2 更新（2026-12）
 

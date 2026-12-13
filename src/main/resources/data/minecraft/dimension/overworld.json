@@ -1,8 +1,82 @@
 {
   "type": "minecraft:overworld",
   "generator": {
-    "type": "minecraft:noise",
-    "settings": "minecraft:overworld",
+    "type": "issparkterrain:heightmap",
+    "settings": {
+      "min_y": -512,
+      "height": 2048,
+      "sea_level": 165,
+      "lava_level": -502,
+      "bedrock_thickness": 4,
+      "deepslate_y": 0,
+      "continents": {
+        "scale": 0.00075,
+        "octaves": 5,
+        "persistence": 0.55,
+        "lacunarity": 2.0,
+        "shore": 0.02,
+        "coast_width": 0.08,
+        "ocean_floor": -420.0,
+        "land_height": 230.0,
+        "hill_scale": 0.004,
+        "hill_amplitude": 80.0
+      },
+      "landform": {
+        "scale": 0.0018,
+        "octaves": 5,
+        "persistence": 0.5,
+        "ridge_sharpness": 1.1,
+        "amplitude": 1800.0,
+        "mountain_start": -0.05,
+        "mountain_full": 0.45,
+        "erosion_scale": 0.0012
+      },
+      "rivers": {
+        "enabled": true,
+        "scale": 0.0011,
+        "width": 0.02,
+        "depth": 26.0,
+        "warp_scale": 0.0015,
+        "warp_amount": 60.0,
+        "mountain_falloff": 0.6,
+        "water_above_sea": true
+      },
+      "caves": {
+        "enabled": true,
+        "cheese_scale": 0.0045,
+        "cheese_threshold": 0.58,
+        "spaghetti_scale": 0.006,
+        "spaghetti_threshold": 0.12,
+        "surface_clearance": 8
+      },
+      "surface": {
+        "enabled": true,
+        "top_depth": 1,
+        "filler_depth": 4,
+        "snow_temperature": 0.15,
+        "snow_line": 620,
+        "slope_stone": 6,
+        "blocks": {
+          "stone": "minecraft:stone",
+          "deepslate": "minecraft:deepslate",
+          "bedrock": "minecraft:bedrock",
+          "water": "minecraft:water",
+          "lava": "minecraft:lava",
+          "grass": "minecraft:grass_block",
+          "dirt": "minecraft:dirt",
+          "sand": "minecraft:sand",
+          "gravel": "minecraft:gravel",
+          "sandstone": "minecraft:sandstone",
+          "terracotta": "minecraft:terracotta",
+          "snow": "minecraft:snow_block"
+        }
+      },
+      "deep_dark": {
+        "enabled": true,
+        "depth": 221,
+        "normalize": true
+      }
+    },
     "biome_source": {
       "type": "minecraft:multi_noise",
       "biomes": [

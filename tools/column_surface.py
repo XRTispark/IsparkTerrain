@@ -125,11 +125,13 @@ def main() -> int:
         print(f"no region dir at {region_dir}", file=sys.stderr)
         return 1
 
-    # read_region returns absolute chunk coords, so index by (cx & 31, cz & 31).
+    # read_region returns absolute chunk coords; keep them absolute. Indexing by
+    # (cx & 31, cz & 31) made negative regions overwrite each other, so half of
+    # the world decoded as "missing".
     chunks: dict[tuple[int, int], dict] = {}
     for path in sorted(region_dir.glob("r.*.*.mca")):
         for cx, cz, nbt in read_region(path):
-            chunks[(cx & 31, cz & 31)] = nbt
+            chunks[(cx, cz)] = nbt
 
     rows: list[tuple[int, int, int]] = []
     missing = 0
@@ -138,11 +140,11 @@ def main() -> int:
             x = args.origin_x + gx * args.spacing
             z = args.origin_z + gz * args.spacing
             cx, cz = x >> 4, z >> 4
-            nbt = chunks.get((cx & 31, cz & 31))
+            nbt = chunks.get((cx, cz))
             if nbt is None:
                 missing += 1
                 continue
-            # Guard against a chunk from a different region sharing the same index.
+            # Guard against a stale/renamed chunk that carries different coords.
             if int(nbt.get("xPos", cx)) != cx or int(nbt.get("zPos", cz)) != cz:
                 missing += 1
                 continue

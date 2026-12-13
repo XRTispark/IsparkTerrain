@@ -1,6 +1,7 @@
 package com.isspark.terrain;
 
 import com.isspark.terrain.worldgen.WaterfallFeature;
+import com.isspark.terrain.worldgen.heightmap.HeightmapChunkGenerator;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
@@ -31,6 +32,12 @@ public class IsparkTerrain implements ModInitializer {
 
         Registry.register(BuiltInRegistries.FEATURE,
                 ResourceLocation.fromNamespaceAndPath(MOD_ID, "waterfall"), WATERFALL);
+
+        // Custom, fully data-parameterised overworld generator. The dimension
+        // JSON in data/minecraft/dimension/overworld.json selects it by id.
+        Registry.register(BuiltInRegistries.CHUNK_GENERATOR,
+                ResourceLocation.fromNamespaceAndPath(MOD_ID, "heightmap"),
+                HeightmapChunkGenerator.CODEC);
 
         // Attach the waterfall pass to every overworld biome without overriding
         // 134 biome JSONs: Fabric injects it into the feature lists at registry
