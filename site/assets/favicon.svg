@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="IsparkTerrain">
+  <rect width="32" height="32" rx="7" fill="#0a0f0c"/>
+  <g fill="none" stroke="#d0a45f" stroke-width="1.4" stroke-linecap="round">
+    <path d="M4 23c3.5-6 6.5-6 10 0s6 6 10 0" opacity=".95"/>
+    <path d="M4 17c3.5-5.5 6.5-5.5 10 0s6 5.5 10 0" opacity=".6"/>
+    <path d="M4 11c3.5-5 6.5-5 10 0s6 5 10 0" opacity=".3"/>
+  </g>
+  <path d="M12 7h8v2h-3v6h3v2h-8v-2h3V9h-3z" fill="#eee9db"/>
+</svg>

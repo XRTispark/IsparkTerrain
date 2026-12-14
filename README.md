@@ -10,6 +10,8 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 > 参数快照、已验证的 API 契约、8 个走过的坑、以及剩余工作（Phase 4 地形精修）的具体起点。
 > 本 README 面向使用者。
 
+> **在线主页**：[xrtispark.github.io/IsparkTerrain](https://xrtispark.github.io/IsparkTerrain/)
+
 ## v0.8.0 更新（2026-12）
 
 新增**模组设置页**，把原先只能靠 `-D` 系统属性调的参数搬进 GUI，并持久化到
