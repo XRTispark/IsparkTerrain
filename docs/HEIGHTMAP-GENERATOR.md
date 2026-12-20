@@ -1,4 +1,4 @@
-# 高度图地形生成器（v0.9.0）
+# 高度图地形生成器（v1.1.0）
 
 主世界不再走 `minecraft:noise` + `noise_router`，而是由本模组自己的
 `issparkterrain:heightmap` `ChunkGenerator` 生成。整条地形是一个**可序列化的参数集**
@@ -68,7 +68,7 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | `mountain_start` / `mountain_full` | -0.05 / 0.30（代码默认 0.45） | 大陆度低于 start 无山，高于 full 满山；coast 开启时被离岸缓冲覆盖 |
 | `erosion_scale` | 0.0012 | 侵蚀噪声频率；侵蚀低处山体打折 35% |
 
-### 2.3.1 `landform.coast`（v0.9.0）
+### 2.3.1 `landform.coast`（v1.1.0）
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
@@ -85,7 +85,7 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 `mStart = max(mountain_start, shore + inland_width)`，`mFull = max(mountain_full, mStart + mountain_margin)`。
 默认下 `continent < 0.16` 时山体为 0，`0.30` 达到满掩码。
 
-### 2.3.2 `landform.relief`（v0.9.0）
+### 2.3.2 `landform.relief`（v1.1.0）
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
@@ -167,11 +167,11 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | 参数集 | p50 | p90 | p99 | max | 陆地(≥165) |
 |---|---|---|---|---|---|
 | v0.8.0 默认（单步海岸，无 relief） | -200 | 586 | 967 | 1299 | 36.0% |
-| **v0.9.0 默认**（coast + relief，4 octave） | 155 | 472 | 1145 | 1457 | 44.7% |
+| **v1.1.0 默认**（coast + relief，4 octave） | 155 | 472 | 1145 | 1457 | 44.7% |
 | `alpine`：`land_height=560`、`amplitude=2600`、`sea_level=240`、关河 | -94 | 1512 | 1520 | 1520 | 46.6% |
 | `archipelago`：`shore=0.16`、`ocean_floor=-620`、`land_height=120`、`amplitude=450` | -496 | 171 | 303 | 398 | 10.2% |
 
-v0.9.0 默认参数下（`--slope`，96×96@128，seed 12345）：坡度 p50/p90/p99 =
+v1.1.0 默认参数下（`--slope`，96×96@128，seed 12345）：坡度 p50/p90/p99 =
 0.90 / 3.66 / 8.69 格/格，`steep(>2)` 27.7%（旧 46.8%）；海岸带
 `uncarved < sea+60 && mountain_mask > 0.05` 为 0.00%（旧 3.69%）；
 `mountain_mask > 0.05` 的最小 `raw_continent` 为 0.181；`deep_ocean`
