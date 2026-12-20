@@ -5,6 +5,11 @@
 >
 > 状态基线：**v0.2.0-dev，地形 / 结构 / 生物群系三段均已适配并验证；LICENSE 与 CI 已补齐。**
 >
+> v0.9.0 地形快照：高度图生成器（见 [HEIGHTMAP-GENERATOR.md](HEIGHTMAP-GENERATOR.md)）新增
+> `landform.coast`（三段式海岸剖面 + 山体离岸缓冲）与 `landform.relief`（8 邻域平滑 + 尖峰限幅），
+> 打包 JSON 启用并把 `continents` / `landform` 调为 4 octave；代码缺省 `enabled=false`，
+> 旧存档逐格不变。设置页 `Landform` 组新增 10 个参数。
+>
 > 仓库历史与一次重要的分支融合（远端 v0.2.0 × 本地 WIP）见 [combine.md](../combine.md)。
 
 ---

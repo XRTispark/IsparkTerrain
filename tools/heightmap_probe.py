@@ -8,6 +8,8 @@ main loop for tuning continents/landform/rivers.
 Usage:
     python tools/heightmap_probe.py --grid 96 --spacing 128 --seed 12345 \
         --origin -6144 --csv build/heightmap.csv
+    python tools/heightmap_probe.py --grid 96 --spacing 128 --seed 12345 \
+        --slope --csv build/heightmap-slope.csv
 """
 
 from __future__ import annotations
@@ -51,15 +53,25 @@ public class HeightmapProbe {
         int spacing = Integer.parseInt(args[3]);
         int originX = Integer.parseInt(args[4]);
         int originZ = Integer.parseInt(args[5]);
-        System.out.println("x,z,height,uncarved,river,continent,temperature");
+        boolean withSlope = args.length > 6 && "1".equals(args[6]);
+        System.out.println("x,z,height,uncarved,river,continent,temperature,"
+                + "land,mountain,mountain_mask,shelf,slope,raw_continent");
         for (int i = 0; i < grid; i++) {
             for (int j = 0; j < grid; j++) {
                 int x = originX + i * spacing;
                 int z = originZ + j * spacing;
                 HeightmapChunkGenerator.ColumnInfo c = heightmap.columnInfo(x, z);
-                System.out.printf("%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f%n",
+                double slope = 0.0;
+                if (withSlope) {
+                    double h = c.height();
+                    slope = Math.max(Math.abs(heightmap.columnInfo(x + 4, z).height() - h),
+                            Math.abs(heightmap.columnInfo(x, z + 4).height() - h)) / 4.0;
+                }
+                System.out.printf("%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.3f,%.5f,%.5f,%.3f,%.5f%n",
                         x, z, c.height(), c.uncarved(), c.riverMask(),
-                        c.continentalness(), c.temperature());
+                        c.continentalness(), c.temperature(),
+                        c.land(), c.mountain(), c.mountainMask(), c.shelf(), slope,
+                        c.rawContinent());
             }
         }
     }
@@ -77,6 +89,8 @@ def main() -> int:
     parser.add_argument("--origin-x", type=int)
     parser.add_argument("--origin-z", type=int)
     parser.add_argument("--csv", default="build/heightmap.csv")
+    parser.add_argument("--slope", action="store_true",
+                        help="also sample a 4-block local slope and report slope/mask statistics")
     args = parser.parse_args()
 
     cp_file = ROOT / "build" / "probe-cp.txt"
@@ -97,7 +111,7 @@ def main() -> int:
     proc = subprocess.run(
         [JAVA, "-cp", cp, str(java_file),
          str(ROOT / args.dimension), str(args.seed), str(args.grid), str(args.spacing),
-         str(origin_x), str(origin_z)],
+         str(origin_x), str(origin_z), "1" if args.slope else "0"],
         capture_output=True, text=True)
     if proc.returncode != 0:
         print(proc.stdout[-4000:], file=sys.stderr)
@@ -132,8 +146,9 @@ def main() -> int:
     rivers = [float(row["river"]) for row in rows]
     land = sum(1 for h in heights if h >= 165) / len(heights)
 
-    def pct(p: float) -> float:
-        return heights[min(len(heights) - 1, int(len(heights) * p))]
+    def pct(p: float, values: list[float] | None = None) -> float:
+        values = heights if values is None else values
+        return values[min(len(values) - 1, int(len(values) * p))]
 
     print(f"columns={len(rows)} land={land:.1%} "
           f"p50={pct(0.50):.1f} p90={pct(0.90):.1f} p99={pct(0.99):.1f} "
@@ -141,6 +156,28 @@ def main() -> int:
     print(f"river cells (mask>0.35)={sum(1 for r in rivers if r > 0.35) / len(rivers):.2%} "
           f"mask>0.5={sum(1 for r in rivers if r > 0.5) / len(rivers):.2%} "
           f"median={statistics.median(rivers):.4f}")
+
+    if "mountain_mask" in rows[0]:
+        land_vals = [float(r["land"]) for r in rows]
+        masks = [float(r["mountain_mask"]) for r in rows]
+        shelves = [float(r["shelf"]) for r in rows]
+        sea = 165
+        coast_mountain = sum(
+            1 for r in rows
+            if float(r["uncarved"]) < sea + 60 and float(r["mountain_mask"]) > 0.05)
+        min_cont = [float(r["raw_continent"]) for r in rows if float(r["mountain_mask"]) > 0.05]
+        print(f"masks: land>0.5={sum(1 for v in land_vals if v > 0.5) / len(land_vals):.1%} "
+              f"mountain>0.1={sum(1 for v in masks if v > 0.1) / len(masks):.1%} "
+              f"shelf>0.5={sum(1 for v in shelves if v > 0.5) / len(shelves):.1%}")
+        print(f"coast: mountain_mask>0.05 below sea+60={coast_mountain / len(rows):.2%} "
+              f"min_continent={min(min_cont) if min_cont else float('nan'):.3f}")
+
+    if "slope" in rows[0]:
+        slopes = sorted(float(r["slope"]) for r in rows)
+        steep = sum(1 for s in slopes if s > 2.0) / len(slopes)
+        print(f"slope: p50={pct(0.50, slopes):.2f} p90={pct(0.90, slopes):.2f} "
+              f"p99={pct(0.99, slopes):.2f} steep(>2)={steep:.1%}")
+
     print(f"wrote {out}")
     return 0
 

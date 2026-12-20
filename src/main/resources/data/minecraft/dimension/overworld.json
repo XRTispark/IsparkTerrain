@@ -11,8 +11,8 @@
       "deepslate_y": 0,
       "continents": {
         "scale": 0.00075,
-        "octaves": 5,
-        "persistence": 0.55,
+        "octaves": 4,
+        "persistence": 0.5,
         "lacunarity": 2.0,
         "shore": 0.02,
         "coast_width": 0.08,
@@ -23,13 +23,27 @@
       },
       "landform": {
         "scale": 0.0018,
-        "octaves": 5,
-        "persistence": 0.5,
+        "octaves": 4,
+        "persistence": 0.45,
         "ridge_sharpness": 1.1,
         "amplitude": 1800.0,
         "mountain_start": -0.05,
-        "mountain_full": 0.45,
-        "erosion_scale": 0.0012
+        "mountain_full": 0.30,
+        "erosion_scale": 0.0012,
+        "coast": {
+          "enabled": true,
+          "shelf_width": 0.27,
+          "terrace": 0.0,
+          "inland_width": 0.14,
+          "hill_ramp": 0.22,
+          "mountain_margin": 0.14
+        },
+        "relief": {
+          "enabled": true,
+          "radius": 4,
+          "smooth": 0.45,
+          "max_slope": 4.0
+        }
       },
       "rivers": {
         "enabled": true,

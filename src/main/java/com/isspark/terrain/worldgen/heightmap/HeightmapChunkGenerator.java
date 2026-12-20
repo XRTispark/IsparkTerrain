@@ -118,7 +118,9 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
 
     /** Cached per-column values; one evaluation feeds terrain, climate and surface. */
     public record ColumnInfo(double height, double uncarved, double riverMask,
-                             double continentalness, double temperature) {
+                             double continentalness, double temperature,
+                             double land, double mountain, double mountainMask, double shelf,
+                             double rawContinent) {
     }
 
     public ColumnInfo columnInfo(int x, int z) {
@@ -140,27 +142,66 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         return (int) Math.floor(columnInfo(x, z).height());
     }
 
+    /** Raw terrain before the optional relief pass and river carving. */
+    private record RawTerrain(double height, double continent, double land,
+                              double mountainMask, double mountain, double shelf) {
+    }
+
+    private RawTerrain rawTerrain(int x, int z) {
+        Noises n = noises();
+        HeightmapSettings.Continents c = settings.continents();
+        HeightmapSettings.Landform l = settings.landform();
+        HeightmapSettings.Coast coast = l.coast();
+
+        double continent = n.continent.fbm2(x * c.scale(), z * c.scale(),
+                c.octaves(), c.persistence(), c.lacunarity());
+        double land = smoothstep(c.shore() - c.coastWidth(), c.shore() + c.coastWidth(), continent);
+
+        double shelf = 0.0;
+        double base;
+        double hillFactor = land;
+        double mStart = l.mountainStart();
+        double mFull = l.mountainFull();
+        if (coast.enabled()) {
+            shelf = smoothstep(c.shore() - coast.shelfWidth(), c.shore(), continent);
+            double inland = smoothstep(c.shore(), c.shore() + coast.inlandWidth(), continent);
+            double terraceY = settings.seaLevel() + coast.terrace();
+            base = c.oceanFloor()
+                    + (terraceY - c.oceanFloor()) * shelf
+                    + (c.landHeight() - terraceY) * inland;
+            hillFactor = smoothstep(c.shore(), c.shore() + coast.hillRamp(), continent);
+            mStart = Math.max(mStart, c.shore() + coast.inlandWidth());
+            mFull = Math.max(mFull, mStart + coast.mountainMargin());
+        } else {
+            base = c.oceanFloor() + (c.landHeight() - c.oceanFloor()) * land;
+        }
+
+        double hills = n.hills.fbm2(x * c.hillScale(), z * c.hillScale(), 4, 0.5, 2.0)
+                * c.hillAmplitude() * hillFactor;
+        double erosion = 0.5 + 0.5 * n.erosion.fbm2(x * l.erosionScale(), z * l.erosionScale(),
+                3, 0.5, 2.0);
+        double ridge = n.mountain.ridged2(x * l.scale(), z * l.scale(),
+                l.octaves(), l.persistence(), 2.0);
+        double mountainMask = smoothstep(mStart, mFull, continent)
+                * (0.35 + 0.65 * erosion) * land;
+        double mountain = Math.pow(Math.max(0.0, ridge), l.ridgeSharpness())
+                * l.amplitude() * mountainMask;
+        return new RawTerrain(base + hills + mountain, continent, land,
+                mountainMask, mountain, shelf);
+    }
+
     private ColumnInfo computeColumn(int x, int z) {
         Noises n = noises();
         HeightmapSettings.Continents c = settings.continents();
         HeightmapSettings.Landform l = settings.landform();
         HeightmapSettings.Rivers r = settings.rivers();
 
-        double continent = n.continent.fbm2(x * c.scale(), z * c.scale(),
-                c.octaves(), c.persistence(), c.lacunarity());
-        double land = smoothstep(c.shore() - c.coastWidth(), c.shore() + c.coastWidth(), continent);
-        double base = c.oceanFloor() + (c.landHeight() - c.oceanFloor()) * land;
-        double hills = n.hills.fbm2(x * c.hillScale(), z * c.hillScale(), 4, 0.5, 2.0)
-                * c.hillAmplitude() * land;
-        double erosion = 0.5 + 0.5 * n.erosion.fbm2(x * l.erosionScale(), z * l.erosionScale(),
-                3, 0.5, 2.0);
-        double ridge = n.mountain.ridged2(x * l.scale(), z * l.scale(),
-                l.octaves(), l.persistence(), 2.0);
-        double mountainMask = smoothstep(l.mountainStart(), l.mountainFull(), continent)
-                * (0.35 + 0.65 * erosion) * land;
-        double mountain = Math.pow(Math.max(0.0, ridge), l.ridgeSharpness())
-                * l.amplitude() * mountainMask;
-        double uncarved = base + hills + mountain;
+        RawTerrain raw = rawTerrain(x, z);
+        double continent = raw.continent();
+        double uncarved = raw.height();
+        if (l.relief().enabled()) {
+            uncarved = relief(x, z, uncarved, l.relief());
+        }
 
         double riverMask = 0.0;
         if (r.enabled()) {
@@ -190,7 +231,53 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
             biomeContinent = -0.11 + (continent - landStart) * 1.6;
         }
         biomeContinent = clamp(biomeContinent, -1.05, 1.0);
-        return new ColumnInfo(height, uncarved, riverMask, biomeContinent, temperature);
+        return new ColumnInfo(height, uncarved, riverMask, biomeContinent, temperature,
+                raw.land(), raw.mountain(), raw.mountainMask(), raw.shelf(), continent);
+    }
+
+    /**
+     * Local relief pass: blend with an 8-neighbour ring average, then clip isolated
+     * spikes relative to the ring min/max. Monotone slopes are untouched, so a
+     * coastal cliff stays intact if the profile produced one; the ring mainly removes
+     * block-scale jaggedness and needle peaks.
+     */
+    private double relief(int x, int z, double rawHeight, HeightmapSettings.Relief rel) {
+        int radius = rel.radius();
+        if (radius <= 0) {
+            return rawHeight;
+        }
+        double sum = 0.0;
+        double min = Double.POSITIVE_INFINITY;
+        double max = Double.NEGATIVE_INFINITY;
+        double maxDist = 0.0;
+        for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) {
+                if (i == 0 && j == 0) {
+                    continue;
+                }
+                int dx = i * radius;
+                int dz = j * radius;
+                double neighbor = rawTerrain(x + dx, z + dz).height();
+                sum += neighbor;
+                if (neighbor < min) {
+                    min = neighbor;
+                }
+                if (neighbor > max) {
+                    max = neighbor;
+                }
+                double dist = Math.hypot(dx, dz);
+                if (dist > maxDist) {
+                    maxDist = dist;
+                }
+            }
+        }
+        double average = sum / 8.0;
+        double smoothed = rawHeight + (average - rawHeight) * rel.smooth();
+        if (rel.maxSlope() > 0.0) {
+            double limit = rel.maxSlope() * maxDist;
+            smoothed = clamp(smoothed, min - limit, max + limit);
+        }
+        return smoothed;
     }
 
     /** Water surface: vanilla sea level, optionally lifted into an inland river bed. */
@@ -866,6 +953,9 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         lines.add("Heightmap: h=" + String.format("%.1f", info.height())
                 + " continent=" + String.format("%.2f", info.continentalness())
                 + " river=" + String.format("%.2f", info.riverMask())
+                + " mountain=" + String.format("%.1f", info.mountain())
+                + " mask=" + String.format("%.2f", info.mountainMask())
+                + " shelf=" + String.format("%.2f", info.shelf())
                 + " sea=" + settings.seaLevel()
                 + " caves=" + settings.caves().enabled());
     }
