@@ -19,7 +19,7 @@
 | `.trae/documents/promo-capture-plan.md` | 采集流水线的技术方案与风险说明 |
 | `VedioRecord/` | 拍摄执行文档、记录模板与人工归档目录 |
 
-当前 `tools/promo/run-pass.ps1` 默认把素材写入 `promo/`。拍摄完成后，可将需要长期保留或交付的素材整理到 `VedioRecord/` 对应目录；不要修改采集脚本的默认输出路径。
+当前 `tools/promo/run-pass.ps1` / `run-pass.sh` 默认把素材写入 `promo/`。拍摄完成后，可将需要长期保留或交付的素材整理到 `VedioRecord/` 对应目录；不要修改采集脚本的默认输出路径。
 
 ## 目录结构
 
@@ -27,6 +27,7 @@
 VedioRecord/
 ├── README.md             # 本说明
 ├── shooting-plan.md      # 镜头表、pass 规格、拍摄与后期流程
+├── cloud-shooting.md     # 云端 GPU Linux 拍摄手册
 ├── checklist.md          # 开拍前 / 拍摄中 / 拍摄后检查清单
 ├── recording-log.md      # 逐镜头拍摄记录模板
 ├── .gitignore            # 忽略素材文件，保留目录占位
@@ -37,7 +38,7 @@ VedioRecord/
 └── exports/              # 粗剪、全片、成片（不入库）
 ```
 
-## 快速开始
+## 本地 Windows 快速开始
 
 以下命令在仓库根目录的 Windows PowerShell 中执行。环境要求：JDK 21、带 `numpy` 与 `Pillow` 的 Python、由 `prepare.ps1` 准备的 ffmpeg。
 
@@ -69,6 +70,27 @@ python tools\promo\make_cut.py `
 # 6. 拼接单 pass 全片（可选）
 python tools\promo\make_full.py --pass 16x9
 ```
+
+## 云端 GPU Linux 拍摄
+
+云端 NVIDIA GPU + Linux 实例使用无头 Xvfb 流程，详细环境要求、排错与手工下载步骤见 [`cloud-shooting.md`](cloud-shooting.md)。
+
+```bash
+# 开拍前预检与准备
+bash tools/promo/check-cloud.sh
+bash tools/promo/prepare.sh
+
+# 四个 pass（首个 pass 构建，后续可加 --skip-build）
+bash tools/promo/run-pass.sh --pass 16x9
+bash tools/promo/run-pass.sh --pass 9x16 --skip-build
+bash tools/promo/run-pass.sh --pass still16x9 --skip-build
+bash tools/promo/run-pass.sh --pass still9x16 --skip-build
+
+# 拍摄后打包到 VedioRecord/exports/，再手工下载
+bash tools/promo/package-output.sh
+```
+
+云端素材默认先暂存在实例的 `promo/`，打包后通过 `scp`/`rsync` 下载到本机；不要把大文件提交进 Git。
 
 ## 交付规格
 

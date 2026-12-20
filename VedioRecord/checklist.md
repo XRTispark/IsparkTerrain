@@ -37,3 +37,24 @@
 - [ ] 已更新 `recording-log.md` 的完成镜头、重拍/跳过与降级记录
 - [ ] 已将需要保留的素材/成片整理到 `VedioRecord/` 对应目录
 - [ ] 已确认 `git status` 不含素材大文件，仓库只保留文档与清单
+
+## 云端 GPU Linux 补充检查
+
+### 开拍前
+
+- [ ] 已阅读 `VedioRecord/cloud-shooting.md`
+- [ ] `bash tools/promo/check-cloud.sh` 通过，且 OpenGL 渲染器为 NVIDIA 硬件渲染（非 `llvmpipe`）
+- [ ] 已运行 `bash tools/promo/prepare.sh`，`run-server`/`run-client` 配置与光影就绪
+- [ ] 已确认云实例磁盘、内存充足，RCON 端口未暴露公网
+
+### 拍摄中
+
+- [ ] 使用 `bash tools/promo/run-pass.sh --pass <pass>` 执行，输出到 `promo/` 对应 pass
+- [ ] 已在 `recording-log.md` 记录云端实例、GPU 与 OpenGL 渲染器信息
+- [ ] 出现光影或连接异常时已按 `--vanilla` / `--local` 降级并记录
+
+### 拍摄后
+
+- [ ] 已运行 `bash tools/promo/package-output.sh` 生成压缩包并记录 SHA-256
+- [ ] 已通过 `scp`/`rsync` 手工下载压缩包，并在本机校验 SHA-256
+- [ ] 已清理云端临时 BGM/凭证，确认仓库未包含素材大文件

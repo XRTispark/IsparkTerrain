@@ -92,6 +92,16 @@
 
 > 说明：`tools/promo/make_cut.py` 当前使用脚本内置的 `CLIPS` 列表选片，缺失的片段会自动跳过。若需要调整粗剪选段，修改该列表后再运行；不要改动 `promo/shots.json` 的事实源地位。
 
+## 云端 GPU Linux 执行
+
+云端 NVIDIA GPU + Xvfb 环境使用 Linux 脚本，完整说明见 [`cloud-shooting.md`](cloud-shooting.md)：
+
+1. **预检**：`bash tools/promo/check-cloud.sh`，确认 GPU/OpenGL、JDK 21、Python、ffmpeg/libx264、Xvfb 与磁盘。
+2. **准备**：`bash tools/promo/prepare.sh`，生成 `run-server`/`run-client` 配置与 Lumenite 光影。
+3. **拍摄**：依次执行 `bash tools/promo/run-pass.sh --pass 16x9`、`9x16`、`still16x9`、`still9x16`；首个 pass 会构建，后续可加 `--skip-build`。
+4. **降级**：Iris/Lumenite 异常时加 `--vanilla`；服务端连接异常且 `run-server/promo` 已存在时可加 `--local`。
+5. **打包**：`bash tools/promo/package-output.sh`，将产物打包到 `VedioRecord/exports/` 后手工下载。
+
 ## 验收标准
 
 - 每个视频片段的分辨率、帧率与对应 pass 一致，时长与 `promo/shots.json` 偏差不超过 0.2 秒。
