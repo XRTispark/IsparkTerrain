@@ -35,3 +35,12 @@ toolchain/
 
 # Local reference material (not redistributable)
 build/ref/
+
+# Promo capture output (large binaries); only the shot list and lock stay in git
+promo/*
+!promo/shots.json
+!promo/sites.json
+!promo/assets.lock.json
+!promo/manifest.json
+!promo/edit/
+!promo/edit/edl.json

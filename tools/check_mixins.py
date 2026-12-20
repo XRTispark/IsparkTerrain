@@ -37,6 +37,8 @@ EXPECTED: dict[str, set[str]] = {
     "SurfaceSystemBandMixin": {"method_39103"},
     "NoiseBasedChunkGeneratorMixin": {"method_9564"},
     "CloudHeightMixin": {"method_62168"},
+    "CameraPoseMixin": {"method_19321", "method_19327", "method_19325"},
+    "GameRendererCaptureMixin": {"method_3192"},
     "LevelStorageAccessMixin": {"method_27010"},
 }
 

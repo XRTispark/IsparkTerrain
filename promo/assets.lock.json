@@ -1,0 +1,9 @@
+﻿{
+    "shader":  {
+                   "project":  "lumenite-shaders",
+                   "version":  "2.29.25",
+                   "file":  "Lumenite-2.29.25-unstable.zip",
+                   "sha512":  "a4e91a6ad580735f5174edd20b3c4fd9ba17528e3ebcea27d26f48797e00818b148fbc0e949bf632118b46bc00b87f18f6864dc91196309261a46cd90d9c9965",
+                   "url":  "https://cdn.modrinth.com/data/ufTCN3P7/versions/9yzhZ9Ts/Lumenite-2.29.25-unstable.zip"
+               }
+}

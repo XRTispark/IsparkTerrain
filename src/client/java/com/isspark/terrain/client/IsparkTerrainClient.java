@@ -1,6 +1,7 @@
 package com.isspark.terrain.client;
 
 import com.isspark.terrain.IsparkTerrain;
+import com.isspark.terrain.client.capture.CaptureBootstrap;
 import com.isspark.terrain.client.config.IsparkTerrainConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
@@ -23,5 +24,8 @@ public class IsparkTerrainClient implements ClientModInitializer {
                                     minecraft.setScreen(new IsparkTerrainConfigScreen(minecraft.screen));
                                     return 1;
                                 }))));
+
+        // Promo capture harness: inert unless -Dissparkterrain.capture=<shots.json> is set.
+        CaptureBootstrap.register();
     }
 }

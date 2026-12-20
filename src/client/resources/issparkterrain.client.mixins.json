@@ -3,7 +3,9 @@
   "package": "com.isspark.terrain.client.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "CloudHeightMixin"
+    "CloudHeightMixin",
+    "CameraPoseMixin",
+    "GameRendererCaptureMixin"
   ],
   "injectors": {
     "defaultRequire": 1

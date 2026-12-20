@@ -9,6 +9,7 @@ group = project.maven_group
 repositories {
     maven { url "https://maven.terraformersmc.com/releases/" }
     maven { url "https://maven.shedaniel.me/" }
+    maven { url "https://api.modrinth.com/maven" }
 }
 
 loom {
@@ -18,6 +19,19 @@ loom {
         "issparkterrain" {
             sourceSet sourceSets.main
             sourceSet sourceSets.client
+        }
+    }
+
+    // This machine has 24 GB of RAM and no page file; keep the dev client and
+    // server inside the remaining commit budget when both run for capture.
+    runs {
+        client {
+            runDir "run-client"
+            vmArg "-Xmx5120m"
+        }
+        server {
+            runDir "run-server"
+            vmArg "-Xmx3072m"
         }
     }
 }
@@ -34,6 +48,12 @@ dependencies {
     // Optional Mod Menu entry point. Compile/dev-runtime only: it is not bundled into the
     // jar and not declared under "depends", so servers and players without Mod Menu work.
     modImplementation "com.terraformersmc:modmenu:13.0.4"
+
+    // Promo capture only: Iris is a client-only mod, so the dedicated server skips it.
+    // Not bundled into the jar (runtime configuration, not include).
+    modRuntimeOnly "maven.modrinth:iris:${project.iris_version}"
+    // Iris hard-depends on Sodium 0.6.x.
+    modRuntimeOnly "maven.modrinth:sodium:${project.sodium_version}"
 }
 
 processResources {

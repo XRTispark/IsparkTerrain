@@ -1,0 +1,99 @@
+{
+  "sea_level": 165,
+  "spacing": 128,
+  "origin": [
+    -6144,
+    -6144
+  ],
+  "sites": {
+    "peak": {
+      "role": "peak",
+      "x": -2368,
+      "z": -4672,
+      "surface": 1299.1,
+      "grid": [
+        -2432,
+        -4736
+      ]
+    },
+    "crest": {
+      "role": "crest",
+      "x": -1088,
+      "z": -4544,
+      "surface": 1103.3,
+      "grid": [
+        -1152,
+        -4608
+      ]
+    },
+    "cliff": {
+      "role": "cliff",
+      "x": -2624,
+      "z": -4928,
+      "surface": 462.3,
+      "grid": [
+        -2688,
+        -4992
+      ]
+    },
+    "coast": {
+      "role": "coast",
+      "x": -3136,
+      "z": -4544,
+      "surface": 404.6,
+      "grid": [
+        -3200,
+        -4608
+      ]
+    },
+    "river": {
+      "role": "river",
+      "x": 2936,
+      "z": -484,
+      "surface": null
+    },
+    "mouth": {
+      "role": "mouth",
+      "x": 5568,
+      "z": 2368,
+      "surface": 169.2,
+      "grid": [
+        5504,
+        2304
+      ]
+    },
+    "lake": {
+      "role": "lake",
+      "x": -320,
+      "z": -832,
+      "surface": 204.5,
+      "grid": [
+        -384,
+        -896
+      ]
+    },
+    "shelf": {
+      "role": "shelf",
+      "x": -6080,
+      "z": -3136,
+      "surface": -46.6,
+      "grid": [
+        -6144,
+        -3200
+      ]
+    },
+    "trench": {
+      "role": "trench",
+      "x": 2112,
+      "z": 2752,
+      "surface": -446.0,
+      "grid": [
+        2048,
+        2688
+      ]
+    }
+  },
+  "fallback": {
+    "river": true
+  }
+}
