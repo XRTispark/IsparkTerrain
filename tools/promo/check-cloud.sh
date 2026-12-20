@@ -110,9 +110,13 @@ if command -v nvidia-smi >/dev/null 2>&1; then
     gpu_info="$(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>&1 || true)"
     if [[ -n "$gpu_info" && "$gpu_info" != *"NVIDIA-SMI has failed"* && "$gpu_info" != *"No devices were found"* ]]; then
         ok "NVIDIA GPU: $(printf '%s\n' "$gpu_info" | head -n 1)"
+    elif [[ "$ALLOW_SOFTWARE" -eq 1 ]]; then
+        warn "NVIDIA GPU: nvidia-smi failed — allowed by --allow-software"
     else
         fail "NVIDIA GPU: nvidia-smi failed: $(printf '%s\n' "$gpu_info" | head -n 1)"
     fi
+elif [[ "$ALLOW_SOFTWARE" -eq 1 ]]; then
+    warn "NVIDIA GPU: nvidia-smi not found — allowed by --allow-software"
 else
     fail "NVIDIA GPU: nvidia-smi not found (install the NVIDIA driver or use a GPU instance)"
 fi
