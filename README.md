@@ -12,6 +12,29 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 
 > **在线主页**：[xrtispark.github.io/IsparkTerrain](https://xrtispark.github.io/IsparkTerrain/)
 
+## v0.9.0 更新（2026-12）
+
+优化地形起伏与坡度，避免山脉直插深海：
+
+- **三段式海岸剖面**（`landform.coast`）：深海平原（-420）→ 大陆架斜坡 → 海岸台地（海平面）
+  → 陆地基准（230）；默认 `shelf_width=0.27`，大陆架起点正好落在 `deep_ocean` 群系边界
+  （`continent=-0.25`），深海仍保持平坦洋底。
+- **山体离岸缓冲**：`inland_width=0.14` + `mountain_margin=0.14`，山体掩码从海岸线后
+  `continent=0.16` 才开始，到 `0.30` 达到满幅；丘陵在海岸线附近用 `hill_ramp=0.22` 平滑淡入。
+- **起伏与尖峰限制**（`landform.relief`）：8 邻域环平均平滑（`radius=4, smooth=0.45`）+
+  相对邻域环的尖峰限幅（`max_slope=4.0`），削减块级锯齿和针状尖峰。
+- **高频 octave 降权**：打包 JSON 的 `continents` 调为 `octaves=4, persistence=0.5`，
+  `landform` 调为 `octaves=4, persistence=0.45`、`mountain_full=0.30`。
+- **设置页**：`Landform` 组新增 10 个参数（coast / relief 全部可调），仍只对新建世界生效。
+- **兼容**：新字段代码缺省 `enabled=false`，打包 JSON 显式 `true`；旧存档缺字段走原算法，
+  9216 列逐格 **exact 100%**。
+- **离线验收**（seed 12345，96×96@128）：陆地 44.7%，p50 154.7 / p90 471.7 / p99 1144.7 /
+  max 1457.2；坡度 p90 3.66（旧 6.25，-41%），steep(>2/格) 27.7%（旧 46.8%，-41%）；
+  海岸带（`uncarved < sea+60`）`mountain_mask>0.05` 占 **0.00%**（旧 3.69%），
+  `mountain_mask>0.05` 的最小 `continent` 为 0.181；深海最高列 -419.8。
+- **验证**：`gradlew build`、`check_mixins`（13 mixins）、`smoke --skip-expand` 全部通过。
+  本机无 GPU，设置页与游戏内观感未实机。
+
 ## v0.8.0 更新（2026-12）
 
 新增**模组设置页**，把原先只能靠 `-D` 系统属性调的参数搬进 GUI，并持久化到

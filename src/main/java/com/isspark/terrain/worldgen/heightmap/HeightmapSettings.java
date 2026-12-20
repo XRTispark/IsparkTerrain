@@ -95,10 +95,13 @@ public record HeightmapSettings(
             double amplitude,
             double mountainStart,
             double mountainFull,
-            double erosionScale) {
+            double erosionScale,
+            Coast coast,
+            Relief relief) {
 
         public static final Landform DEFAULT = new Landform(
-                0.0018, 5, 0.5, 1.1, 1800.0, -0.05, 0.45, 0.0012);
+                0.0018, 5, 0.5, 1.1, 1800.0, -0.05, 0.45, 0.0012,
+                Coast.DEFAULT, Relief.DEFAULT);
 
         public static final Codec<Landform> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.DOUBLE.optionalFieldOf("scale", 0.0018).forGetter(Landform::scale),
@@ -108,8 +111,52 @@ public record HeightmapSettings(
                 Codec.DOUBLE.optionalFieldOf("amplitude", 1800.0).forGetter(Landform::amplitude),
                 Codec.DOUBLE.optionalFieldOf("mountain_start", -0.05).forGetter(Landform::mountainStart),
                 Codec.DOUBLE.optionalFieldOf("mountain_full", 0.45).forGetter(Landform::mountainFull),
-                Codec.DOUBLE.optionalFieldOf("erosion_scale", 0.0012).forGetter(Landform::erosionScale)
+                Codec.DOUBLE.optionalFieldOf("erosion_scale", 0.0012).forGetter(Landform::erosionScale),
+                Coast.CODEC.optionalFieldOf("coast", Coast.DEFAULT).forGetter(Landform::coast),
+                Relief.CODEC.optionalFieldOf("relief", Relief.DEFAULT).forGetter(Landform::relief)
         ).apply(instance, Landform::new));
+    }
+
+    /**
+     * Optional coastal profile: deep ocean floor → continental shelf → coastal terrace → land.
+     * Also pushes the mountain mask inland so ranges do not drop straight into deep water.
+     * Disabled by default so old worlds keep the single-step coast.
+     */
+    public record Coast(
+            boolean enabled,
+            double shelfWidth,
+            double terrace,
+            double inlandWidth,
+            double hillRamp,
+            double mountainMargin) {
+
+        public static final Coast DEFAULT = new Coast(false, 0.27, 0.0, 0.14, 0.22, 0.14);
+
+        public static final Codec<Coast> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Coast::enabled),
+                Codec.DOUBLE.optionalFieldOf("shelf_width", 0.27).forGetter(Coast::shelfWidth),
+                Codec.DOUBLE.optionalFieldOf("terrace", 0.0).forGetter(Coast::terrace),
+                Codec.DOUBLE.optionalFieldOf("inland_width", 0.14).forGetter(Coast::inlandWidth),
+                Codec.DOUBLE.optionalFieldOf("hill_ramp", 0.22).forGetter(Coast::hillRamp),
+                Codec.DOUBLE.optionalFieldOf("mountain_margin", 0.14).forGetter(Coast::mountainMargin)
+        ).apply(instance, Coast::new));
+    }
+
+    /**
+     * Optional local relief pass: blends the height with an 8-neighbour ring average and
+     * clips isolated spikes relative to the ring. A pure function of (x, z), so chunk order
+     * does not matter.
+     */
+    public record Relief(boolean enabled, int radius, double smooth, double maxSlope) {
+
+        public static final Relief DEFAULT = new Relief(false, 4, 0.45, 4.0);
+
+        public static final Codec<Relief> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Relief::enabled),
+                Codec.intRange(1, 16).optionalFieldOf("radius", 4).forGetter(Relief::radius),
+                Codec.DOUBLE.optionalFieldOf("smooth", 0.45).forGetter(Relief::smooth),
+                Codec.DOUBLE.optionalFieldOf("max_slope", 4.0).forGetter(Relief::maxSlope)
+        ).apply(instance, Relief::new));
     }
 
     /** Warped river network carved into the base height. */

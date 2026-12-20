@@ -87,6 +87,18 @@ public record TerrainParam(String group, String path, double min, double max, do
         list.add(d(LANDFORM, "landform.mountain_start", -1.0, 1.0, 0.05));
         list.add(d(LANDFORM, "landform.mountain_full", -1.0, 1.0, 0.05));
         list.add(d(LANDFORM, "landform.erosion_scale", 0.0001, 0.01, 0.0001));
+        // Coastal profile and inland mountain buffer.
+        list.add(b(LANDFORM, "landform.coast.enabled"));
+        list.add(d(LANDFORM, "landform.coast.shelf_width", 0.0, 1.0, 0.01));
+        list.add(d(LANDFORM, "landform.coast.terrace", -50, 200, 0.5));
+        list.add(d(LANDFORM, "landform.coast.inland_width", 0.0, 0.5, 0.01));
+        list.add(d(LANDFORM, "landform.coast.hill_ramp", 0.0, 0.5, 0.01));
+        list.add(d(LANDFORM, "landform.coast.mountain_margin", 0.0, 1.0, 0.05));
+        // Local relief smoothing and spike limit.
+        list.add(b(LANDFORM, "landform.relief.enabled"));
+        list.add(d(LANDFORM, "landform.relief.radius", 1, 16, 1));
+        list.add(d(LANDFORM, "landform.relief.smooth", 0.0, 1.0, 0.05));
+        list.add(d(LANDFORM, "landform.relief.max_slope", 0.0, 16.0, 0.5));
         // Rivers.
         list.add(b(RIVERS, "rivers.enabled"));
         list.add(d(RIVERS, "rivers.scale", 0.0001, 0.01, 0.0001));
