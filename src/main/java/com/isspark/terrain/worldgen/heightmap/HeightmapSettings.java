@@ -97,11 +97,12 @@ public record HeightmapSettings(
             double mountainFull,
             double erosionScale,
             Coast coast,
-            Relief relief) {
+            Relief relief,
+            Peaks peaks) {
 
         public static final Landform DEFAULT = new Landform(
                 0.0018, 5, 0.5, 1.1, 1800.0, -0.05, 0.45, 0.0012,
-                Coast.DEFAULT, Relief.DEFAULT);
+                Coast.DEFAULT, Relief.DEFAULT, Peaks.DEFAULT);
 
         public static final Codec<Landform> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.DOUBLE.optionalFieldOf("scale", 0.0018).forGetter(Landform::scale),
@@ -113,8 +114,60 @@ public record HeightmapSettings(
                 Codec.DOUBLE.optionalFieldOf("mountain_full", 0.45).forGetter(Landform::mountainFull),
                 Codec.DOUBLE.optionalFieldOf("erosion_scale", 0.0012).forGetter(Landform::erosionScale),
                 Coast.CODEC.optionalFieldOf("coast", Coast.DEFAULT).forGetter(Landform::coast),
-                Relief.CODEC.optionalFieldOf("relief", Relief.DEFAULT).forGetter(Landform::relief)
+                Relief.CODEC.optionalFieldOf("relief", Relief.DEFAULT).forGetter(Landform::relief),
+                Peaks.CODEC.optionalFieldOf("peaks", Peaks.DEFAULT).forGetter(Landform::peaks)
         ).apply(instance, Landform::new));
+    }
+
+    /**
+     * Optional realistic mountain model: low-frequency range mask links peaks into
+     * mountain chains, several rotated ridged fields create multiple horns/arêtes
+     * instead of one straight spine, a cirque mask hollows high basins and a broad
+     * valley mask cuts flat-bottomed U-shaped troughs. Disabled by default so old
+     * worlds keep the single ridged formula.
+     */
+    public record Peaks(
+            boolean enabled,
+            double rangeScale,
+            double rangeStart,
+            double rangeFull,
+            double warpScale,
+            double warpAmount,
+            double peakScale,
+            int peaks,
+            double peakSharpness,
+            double peakBase,
+            double cirqueScale,
+            double cirqueThreshold,
+            double cirqueDepth,
+            double valleyScale,
+            double valleyWidth,
+            double valleyFloor) {
+
+        public static final Peaks DEFAULT = new Peaks(
+                false, 0.0006, -0.35, 0.15, 0.0009, 120.0,
+                0.0035, 3, 1.25, 0.6,
+                0.0016, 0.25, 110.0,
+                0.0010, 0.16, 45.0);
+
+        public static final Codec<Peaks> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.BOOL.optionalFieldOf("enabled", false).forGetter(Peaks::enabled),
+                Codec.DOUBLE.optionalFieldOf("range_scale", 0.0006).forGetter(Peaks::rangeScale),
+                Codec.DOUBLE.optionalFieldOf("range_start", -0.35).forGetter(Peaks::rangeStart),
+                Codec.DOUBLE.optionalFieldOf("range_full", 0.15).forGetter(Peaks::rangeFull),
+                Codec.DOUBLE.optionalFieldOf("warp_scale", 0.0009).forGetter(Peaks::warpScale),
+                Codec.DOUBLE.optionalFieldOf("warp_amount", 120.0).forGetter(Peaks::warpAmount),
+                Codec.DOUBLE.optionalFieldOf("peak_scale", 0.0035).forGetter(Peaks::peakScale),
+                Codec.intRange(1, 5).optionalFieldOf("peaks", 3).forGetter(Peaks::peaks),
+                Codec.DOUBLE.optionalFieldOf("peak_sharpness", 1.25).forGetter(Peaks::peakSharpness),
+                Codec.DOUBLE.optionalFieldOf("peak_base", 0.6).forGetter(Peaks::peakBase),
+                Codec.DOUBLE.optionalFieldOf("cirque_scale", 0.0016).forGetter(Peaks::cirqueScale),
+                Codec.DOUBLE.optionalFieldOf("cirque_threshold", 0.25).forGetter(Peaks::cirqueThreshold),
+                Codec.DOUBLE.optionalFieldOf("cirque_depth", 110.0).forGetter(Peaks::cirqueDepth),
+                Codec.DOUBLE.optionalFieldOf("valley_scale", 0.0010).forGetter(Peaks::valleyScale),
+                Codec.DOUBLE.optionalFieldOf("valley_width", 0.16).forGetter(Peaks::valleyWidth),
+                Codec.DOUBLE.optionalFieldOf("valley_floor", 45.0).forGetter(Peaks::valleyFloor)
+        ).apply(instance, Peaks::new));
     }
 
     /**
@@ -168,10 +221,12 @@ public record HeightmapSettings(
             double warpScale,
             double warpAmount,
             double mountainFalloff,
-            boolean waterAboveSea) {
+            boolean waterAboveSea,
+            double sourceHeight,
+            double sourceFade) {
 
         public static final Rivers DEFAULT = new Rivers(
-                true, 0.0011, 0.02, 26.0, 0.0015, 60.0, 0.6, true);
+                true, 0.0011, 0.02, 26.0, 0.0015, 60.0, 0.6, true, 0.0, 0.0);
 
         public static final Codec<Rivers> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.BOOL.optionalFieldOf("enabled", true).forGetter(Rivers::enabled),
@@ -181,7 +236,9 @@ public record HeightmapSettings(
                 Codec.DOUBLE.optionalFieldOf("warp_scale", 0.0015).forGetter(Rivers::warpScale),
                 Codec.DOUBLE.optionalFieldOf("warp_amount", 60.0).forGetter(Rivers::warpAmount),
                 Codec.DOUBLE.optionalFieldOf("mountain_falloff", 0.6).forGetter(Rivers::mountainFalloff),
-                Codec.BOOL.optionalFieldOf("water_above_sea", true).forGetter(Rivers::waterAboveSea)
+                Codec.BOOL.optionalFieldOf("water_above_sea", true).forGetter(Rivers::waterAboveSea),
+                Codec.DOUBLE.optionalFieldOf("source_height", 0.0).forGetter(Rivers::sourceHeight),
+                Codec.DOUBLE.optionalFieldOf("source_fade", 0.0).forGetter(Rivers::sourceFade)
         ).apply(instance, Rivers::new));
     }
 
@@ -227,10 +284,12 @@ public record HeightmapSettings(
             double snowTemperature,
             int snowLine,
             int slopeStone,
+            int snowDepth,
+            double snowDepthScale,
             Blocks blocks) {
 
         public static final Surface DEFAULT = new Surface(
-                true, 1, 4, 0.15, 620, 6, Blocks.DEFAULT);
+                true, 1, 4, 0.15, 620, 6, 1, 0.0, Blocks.DEFAULT);
 
         public static final Codec<Surface> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.BOOL.optionalFieldOf("enabled", true).forGetter(Surface::enabled),
@@ -239,6 +298,9 @@ public record HeightmapSettings(
                 Codec.DOUBLE.optionalFieldOf("snow_temperature", 0.15).forGetter(Surface::snowTemperature),
                 Codec.INT.optionalFieldOf("snow_line", 620).forGetter(Surface::snowLine),
                 Codec.INT.optionalFieldOf("slope_stone", 6).forGetter(Surface::slopeStone),
+                Codec.intRange(1, 32).optionalFieldOf("snow_depth", 1).forGetter(Surface::snowDepth),
+                Codec.DOUBLE.optionalFieldOf("snow_depth_scale", 0.0)
+                        .forGetter(Surface::snowDepthScale),
                 Blocks.CODEC.optionalFieldOf("blocks", Blocks.DEFAULT).forGetter(Surface::blocks)
         ).apply(instance, Surface::new));
 

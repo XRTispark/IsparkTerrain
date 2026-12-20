@@ -180,14 +180,90 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                 * c.hillAmplitude() * hillFactor;
         double erosion = 0.5 + 0.5 * n.erosion.fbm2(x * l.erosionScale(), z * l.erosionScale(),
                 3, 0.5, 2.0);
-        double ridge = n.mountain.ridged2(x * l.scale(), z * l.scale(),
-                l.octaves(), l.persistence(), 2.0);
         double mountainMask = smoothstep(mStart, mFull, continent)
                 * (0.35 + 0.65 * erosion) * land;
-        double mountain = Math.pow(Math.max(0.0, ridge), l.ridgeSharpness())
-                * l.amplitude() * mountainMask;
+        double mountain;
+        if (l.peaks().enabled()) {
+            mountain = peaks(x, z, n, l, base + hills, mountainMask);
+        } else {
+            double ridge = n.mountain.ridged2(x * l.scale(), z * l.scale(),
+                    l.octaves(), l.persistence(), 2.0);
+            mountain = Math.pow(Math.max(0.0, ridge), l.ridgeSharpness())
+                    * l.amplitude() * mountainMask;
+        }
         return new RawTerrain(base + hills + mountain, continent, land,
                 mountainMask, mountain, shelf);
+    }
+
+    /**
+     * Multi-horn mountain model used when {@code landform.peaks.enabled} is set.
+     *
+     * <ul>
+     *   <li>a low-frequency range mask joins individual uplifts into chains;</li>
+     *   <li>several rotated/offset ridged fields are summed so crests form a network
+     *       of horns and arêtes instead of one straight spine;</li>
+     *   <li>cirque noise hollows high basins below headwalls;</li>
+     *   <li>a broad valley mask cuts flat-bottomed U-shaped troughs toward a local floor.</li>
+     * </ul>
+     */
+    private double peaks(int x, int z, Noises n, HeightmapSettings.Landform l,
+                         double baseHills, double mountainMask) {
+        HeightmapSettings.Peaks p = l.peaks();
+        double wx = x + n.mountainWarp.fbm2(x * p.warpScale(), z * p.warpScale(), 2, 0.5, 2.0)
+                * p.warpAmount();
+        double wz = z + n.mountainWarp.fbm2(x * p.warpScale() + 137.0, z * p.warpScale() + 271.0,
+                2, 0.5, 2.0) * p.warpAmount();
+
+        double rangeNoise = n.range.fbm2(x * p.rangeScale(), z * p.rangeScale(), 3, 0.5, 2.0);
+        // Keep a foothill floor so chains connect instead of leaving empty gaps.
+        double range = 0.55 + 0.45 * smoothstep(p.rangeStart(), p.rangeFull(), rangeNoise);
+
+        int count = Math.max(1, p.peaks());
+        double hornSum = 0.0;
+        for (int k = 0; k < count; k++) {
+            double angle = Math.PI * k / count;
+            double cs = Math.cos(angle);
+            double sn = Math.sin(angle);
+            double rx = wx * cs - wz * sn + k * 913.0;
+            double rz = wx * sn + wz * cs + k * 577.0;
+            double ridge = n.mountain.ridged2(rx * p.peakScale(), rz * p.peakScale(),
+                    l.octaves(), l.persistence(), 2.0);
+            hornSum += Math.pow(Math.max(0.0, ridge), p.peakSharpness());
+        }
+        double horn = hornSum / count;
+        double peakBase = clamp(p.peakBase(), 0.0, 1.0);
+        double hornShape = peakBase + (1.0 - peakBase) * horn;
+        double massif = 0.85 + 0.15 * (0.5 + 0.5 * n.massif.fbm2(
+                x * p.rangeScale() * 1.6, z * p.rangeScale() * 1.6, 3, 0.5, 2.0));
+        double mountain = l.amplitude() * mountainMask * range * hornShape * massif;
+        if (mountain <= 0.0) {
+            return 0.0;
+        }
+
+        // Cirques: bowl-shaped hollows high on the massif, below the crest line.
+        double total = baseHills + mountain;
+        double cirqueNoise = n.cirque.fbm2(wx * p.cirqueScale(), wz * p.cirqueScale(),
+                3, 0.5, 2.0);
+        double cirqueMask = smoothstep(p.cirqueThreshold(), p.cirqueThreshold() + 0.25, cirqueNoise);
+        double cirqueBand = smoothstep(settings.continents().landHeight() + 100.0,
+                settings.continents().landHeight() + 320.0, total);
+        mountain -= p.cirqueDepth() * cirqueMask * cirqueBand * mountainMask * range;
+        if (mountain < 0.0) {
+            mountain = 0.0;
+        }
+
+        // U-shaped valleys: flat-bottomed troughs cut through the uplift.
+        double valleyNoise = n.valley.fbm2(wx * p.valleyScale(), wz * p.valleyScale(),
+                2, 0.5, 2.0);
+        double valleyMask = 1.0 - smoothstep(0.0, p.valleyWidth(), Math.abs(valleyNoise));
+        double valleyT = smoothstep(0.25, 0.75, valleyMask);
+        if (valleyT > 0.0) {
+            double top = baseHills + mountain;
+            double floor = baseHills + p.valleyFloor();
+            double cut = top + (Math.min(top, floor) - top) * valleyT;
+            mountain = Math.max(0.0, cut - baseHills);
+        }
+        return mountain;
     }
 
     private ColumnInfo computeColumn(int x, int z) {
@@ -213,6 +289,12 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                     3, 0.5, 2.0));
             riverMask = 1.0 - smoothstep(0.0, r.width(), riverNoise);
             riverMask *= 1.0 - r.mountainFalloff() * smoothstep(0.2, 0.8, continent);
+            if (r.sourceFade() > 0.0) {
+                // Rivers should not originate on high mountain tops: fade the mask out
+                // above source_height over source_fade blocks of elevation.
+                riverMask *= 1.0 - smoothstep(r.sourceHeight(),
+                        r.sourceHeight() + r.sourceFade(), uncarved);
+            }
         }
         double height = uncarved - r.depth() * Math.pow(riverMask, 0.75);
         height = clamp(height, settings.minY() + 16, settings.minY() + settings.height() - 16);
@@ -718,6 +800,21 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                     chunk.setBlockState(new net.minecraft.core.BlockPos(lx, yy, lz),
                             i < surfaceSettings.topDepth() ? top : filler, false);
                 }
+                if (kind == SurfaceKind.SNOW) {
+                    // Snow cap thickness grows with elevation above the snow line.
+                    int snowThickness = snowThickness(surfaceSettings, y);
+                    for (int i = 1; i < snowThickness; i++) {
+                        int yy = y + i;
+                        if (yy > chunk.getMaxY()) {
+                            break;
+                        }
+                        net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(lx, yy, lz);
+                        if (!chunk.getBlockState(pos).isAir()) {
+                            break;
+                        }
+                        chunk.setBlockState(pos, snow, false);
+                    }
+                }
             }
         }
     }
@@ -727,6 +824,15 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
         int dx = Math.abs(surfaceHeight(x + 1, z) - h);
         int dz = Math.abs(surfaceHeight(x, z + 1) - h);
         return Math.max(dx, dz);
+    }
+
+    /** Snow cap thickness: 1 block at/below the snow line, growing with height up to snow_depth. */
+    private static int snowThickness(HeightmapSettings.Surface surface, int y) {
+        if (surface.snowDepth() <= 1 || surface.snowDepthScale() <= 0.0 || y <= surface.snowLine()) {
+            return 1;
+        }
+        int extra = (int) Math.floor((y - surface.snowLine()) / surface.snowDepthScale());
+        return Math.min(surface.snowDepth(), 1 + Math.max(0, extra));
     }
 
     // ------------------------------------------------------------------
@@ -985,7 +1091,12 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                         new NoiseField(seed + 0xAD2F4B6C8E901357L),
                         new NoiseField(seed + 0xBE3A5C7D9F012468L),
                         new NoiseField(seed + 0xCF4B6D8E0A123579L),
-                        new NoiseField(seed + 0xDA5C7E9F1B234680L));
+                        new NoiseField(seed + 0xDA5C7E9F1B234680L),
+                        new NoiseField(seed + 0xE16F8A0B2C3D4E5FL),
+                        new NoiseField(seed + 0xF27A9B1C3D4E5F60L),
+                        new NoiseField(seed + 0x0F8B2C3D4E5F6071L),
+                        new NoiseField(seed + 0x1A9C3D4E5F607182L),
+                        new NoiseField(seed + 0x2B0D4E5F60718293L));
             }
             return noises;
         }
@@ -995,7 +1106,9 @@ public final class HeightmapChunkGenerator extends ChunkGenerator {
                           NoiseField erosion, NoiseField river, NoiseField warp,
                           NoiseField temperature, NoiseField humidity, NoiseField climateErosion,
                           NoiseField weirdness, NoiseField caveCheese,
-                          NoiseField caveSpaghetti1, NoiseField caveSpaghetti2) {
+                          NoiseField caveSpaghetti1, NoiseField caveSpaghetti2,
+                          NoiseField mountainWarp, NoiseField range, NoiseField cirque,
+                          NoiseField valley, NoiseField massif) {
     }
 
     private static long key(int x, int z) {

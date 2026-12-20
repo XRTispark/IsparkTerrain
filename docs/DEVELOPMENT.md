@@ -5,10 +5,13 @@
 >
 > 状态基线：**v0.2.0-dev，地形 / 结构 / 生物群系三段均已适配并验证；LICENSE 与 CI 已补齐。**
 >
-> v1.1.0 地形快照：高度图生成器（见 [HEIGHTMAP-GENERATOR.md](HEIGHTMAP-GENERATOR.md)）新增
-> `landform.coast`（三段式海岸剖面 + 山体离岸缓冲）与 `landform.relief`（8 邻域平滑 + 尖峰限幅），
-> 打包 JSON 启用并把 `continents` / `landform` 调为 4 octave；代码缺省 `enabled=false`，
-> 旧存档逐格不变。设置页 `Landform` 组新增 10 个参数。
+> v1.2.0 地形快照：高度图生成器（见 [HEIGHTMAP-GENERATOR.md](HEIGHTMAP-GENERATOR.md)）新增
+> `landform.peaks`（山脉掩码 + 多组旋转 ridged 角峰 + 冰斗 + U 型谷）、`surface.snow_depth*`
+> （按海拔增厚的雪层）与 `rivers.source_height/source_fade`（高处河流淡出）；代码缺省
+> `peaks.enabled=false`、雪厚 1、源头淡出关闭，旧存档逐格不变。
+>
+> v1.1.0 地形快照：`landform.coast`（三段式海岸剖面 + 山体离岸缓冲）与 `landform.relief`
+> （8 邻域平滑 + 尖峰限幅），打包 JSON 启用并把 `continents` / `landform` 调为 4 octave。
 >
 > 仓库历史与一次重要的分支融合（远端 v0.2.0 × 本地 WIP）见 [combine.md](../combine.md)。
 

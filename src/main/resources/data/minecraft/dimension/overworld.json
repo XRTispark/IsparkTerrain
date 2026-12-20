@@ -26,7 +26,7 @@
         "octaves": 4,
         "persistence": 0.45,
         "ridge_sharpness": 1.1,
-        "amplitude": 1800.0,
+        "amplitude": 1850.0,
         "mountain_start": -0.05,
         "mountain_full": 0.30,
         "erosion_scale": 0.0012,
@@ -43,6 +43,24 @@
           "radius": 4,
           "smooth": 0.45,
           "max_slope": 4.0
+        },
+        "peaks": {
+          "enabled": true,
+          "range_scale": 0.0006,
+          "range_start": -0.35,
+          "range_full": 0.15,
+          "warp_scale": 0.0009,
+          "warp_amount": 120.0,
+          "peak_scale": 0.0035,
+          "peaks": 3,
+          "peak_sharpness": 1.25,
+          "peak_base": 0.6,
+          "cirque_scale": 0.0016,
+          "cirque_threshold": 0.25,
+          "cirque_depth": 110.0,
+          "valley_scale": 0.0010,
+          "valley_width": 0.055,
+          "valley_floor": 100.0
         }
       },
       "rivers": {
@@ -53,7 +71,9 @@
         "warp_scale": 0.0015,
         "warp_amount": 60.0,
         "mountain_falloff": 0.6,
-        "water_above_sea": true
+        "water_above_sea": true,
+        "source_height": 380.0,
+        "source_fade": 240.0
       },
       "caves": {
         "enabled": true,
@@ -73,6 +93,8 @@
         "snow_temperature": 0.15,
         "snow_line": 620,
         "slope_stone": 6,
+        "snow_depth": 12,
+        "snow_depth_scale": 90.0,
         "blocks": {
           "stone": "minecraft:stone",
           "deepslate": "minecraft:deepslate",

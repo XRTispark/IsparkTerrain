@@ -99,6 +99,23 @@ public record TerrainParam(String group, String path, double min, double max, do
         list.add(d(LANDFORM, "landform.relief.radius", 1, 16, 1));
         list.add(d(LANDFORM, "landform.relief.smooth", 0.0, 1.0, 0.05));
         list.add(d(LANDFORM, "landform.relief.max_slope", 0.0, 16.0, 0.5));
+        // Realistic multi-horn mountains, cirques and U-shaped valleys.
+        list.add(b(LANDFORM, "landform.peaks.enabled"));
+        list.add(d(LANDFORM, "landform.peaks.range_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(LANDFORM, "landform.peaks.range_start", -1.0, 1.0, 0.05));
+        list.add(d(LANDFORM, "landform.peaks.range_full", -1.0, 1.0, 0.05));
+        list.add(d(LANDFORM, "landform.peaks.warp_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(LANDFORM, "landform.peaks.warp_amount", 0, 400, 10));
+        list.add(d(LANDFORM, "landform.peaks.peak_scale", 0.0005, 0.02, 0.0005));
+        list.add(d(LANDFORM, "landform.peaks.peaks", 1, 5, 1));
+        list.add(d(LANDFORM, "landform.peaks.peak_sharpness", 0.5, 3.0, 0.05));
+        list.add(d(LANDFORM, "landform.peaks.peak_base", 0.0, 1.0, 0.05));
+        list.add(d(LANDFORM, "landform.peaks.cirque_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(LANDFORM, "landform.peaks.cirque_threshold", -0.5, 1.0, 0.05));
+        list.add(d(LANDFORM, "landform.peaks.cirque_depth", 0, 400, 10));
+        list.add(d(LANDFORM, "landform.peaks.valley_scale", 0.0001, 0.01, 0.0001));
+        list.add(d(LANDFORM, "landform.peaks.valley_width", 0.0, 0.5, 0.01));
+        list.add(d(LANDFORM, "landform.peaks.valley_floor", -100, 400, 10));
         // Rivers.
         list.add(b(RIVERS, "rivers.enabled"));
         list.add(d(RIVERS, "rivers.scale", 0.0001, 0.01, 0.0001));
@@ -108,6 +125,8 @@ public record TerrainParam(String group, String path, double min, double max, do
         list.add(d(RIVERS, "rivers.warp_amount", 0, 200, 5));
         list.add(d(RIVERS, "rivers.mountain_falloff", 0.0, 1.0, 0.05));
         list.add(b(RIVERS, "rivers.water_above_sea"));
+        list.add(d(RIVERS, "rivers.source_height", 0, 1536, 10));
+        list.add(d(RIVERS, "rivers.source_fade", 0, 800, 10));
         // Caves.
         list.add(b(CAVES, "caves.enabled"));
         list.add(d(CAVES, "caves.cheese_scale", 0.001, 0.02, 0.0005));
@@ -125,6 +144,8 @@ public record TerrainParam(String group, String path, double min, double max, do
         list.add(d(SURFACE, "surface.snow_temperature", -0.5, 0.5, 0.01));
         list.add(d(SURFACE, "surface.snow_line", 0, 1536, 10));
         list.add(d(SURFACE, "surface.slope_stone", 0, 32, 1));
+        list.add(d(SURFACE, "surface.snow_depth", 1, 32, 1));
+        list.add(d(SURFACE, "surface.snow_depth_scale", 0, 500, 5));
         // Deep dark.
         list.add(b(DEEP_DARK, "deep_dark.enabled"));
         list.add(d(DEEP_DARK, "deep_dark.depth", 16, 1024, 1));

@@ -48,6 +48,9 @@ public class HeightmapProbe {
         java.lang.reflect.Field seedField = HeightmapChunkGenerator.class.getDeclaredField("worldSeed");
         seedField.setAccessible(true);
         seedField.setLong(heightmap, Long.parseLong(args[1]));
+        java.lang.reflect.Method snowMethod = HeightmapChunkGenerator.class
+                .getDeclaredMethod("snowThickness", HeightmapSettings.Surface.class, int.class);
+        snowMethod.setAccessible(true);
 
         int grid = Integer.parseInt(args[2]);
         int spacing = Integer.parseInt(args[3]);
@@ -55,7 +58,7 @@ public class HeightmapProbe {
         int originZ = Integer.parseInt(args[5]);
         boolean withSlope = args.length > 6 && "1".equals(args[6]);
         System.out.println("x,z,height,uncarved,river,continent,temperature,"
-                + "land,mountain,mountain_mask,shelf,slope,raw_continent");
+                + "land,mountain,mountain_mask,shelf,slope,raw_continent,snow_thickness");
         for (int i = 0; i < grid; i++) {
             for (int j = 0; j < grid; j++) {
                 int x = originX + i * spacing;
@@ -67,11 +70,13 @@ public class HeightmapProbe {
                     slope = Math.max(Math.abs(heightmap.columnInfo(x + 4, z).height() - h),
                             Math.abs(heightmap.columnInfo(x, z + 4).height() - h)) / 4.0;
                 }
-                System.out.printf("%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.3f,%.5f,%.5f,%.3f,%.5f%n",
+                int snow = (int) snowMethod.invoke(null, settings.surface(),
+                        (int) Math.floor(c.height()));
+                System.out.printf("%d,%d,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.3f,%.5f,%.5f,%.3f,%.5f,%d%n",
                         x, z, c.height(), c.uncarved(), c.riverMask(),
                         c.continentalness(), c.temperature(),
                         c.land(), c.mountain(), c.mountainMask(), c.shelf(), slope,
-                        c.rawContinent());
+                        c.rawContinent(), snow);
             }
         }
     }
@@ -177,6 +182,32 @@ def main() -> int:
         steep = sum(1 for s in slopes if s > 2.0) / len(slopes)
         print(f"slope: p50={pct(0.50, slopes):.2f} p90={pct(0.90, slopes):.2f} "
               f"p99={pct(0.99, slopes):.2f} steep(>2)={steep:.1%}")
+
+    if "snow_thickness" in rows[0]:
+        snows = [int(r["snow_thickness"]) for r in rows]
+        high_snow = [s for r in rows for s in [int(r["snow_thickness"])]
+                     if float(r["height"]) > 620]
+        print(f"snow: thickness>1={sum(1 for s in snows if s > 1) / len(snows):.2%} "
+              f"max={max(snows)} high_columns_max={max(high_snow) if high_snow else 0}")
+
+    if "river" in rows[0]:
+        high_river = [r for r in rows
+                      if float(r["uncarved"]) > 620 and float(r["river"]) > 0.35]
+        print(f"river: mask>0.35 above y620={len(high_river) / len(rows):.2%}")
+
+    if "height" in rows[0]:
+        # Local maxima on the sample grid (meaningful for dense grids, spacing <= 32).
+        step = args.spacing
+        hmap = {(int(r["x"]), int(r["z"])): float(r["height"]) for r in rows}
+        peaks = 0
+        for (x, z), h in hmap.items():
+            if h < 500:
+                continue
+            neighbors = [hmap.get((x + dx * step, z + dz * step)) for dx, dz in
+                         ((1, 0), (-1, 0), (0, 1), (0, -1))]
+            if all(n is not None and h > n for n in neighbors):
+                peaks += 1
+        print(f"peaks: local maxima>500={peaks}")
 
     print(f"wrote {out}")
     return 0

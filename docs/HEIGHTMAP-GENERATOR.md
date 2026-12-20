@@ -64,7 +64,7 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | `scale` | 0.0018 | 山脊噪声频率 |
 | `octaves` / `persistence` | 4 / 0.45（代码默认 5 / 0.5） | fBm 参数；新世界降低高频梯度 |
 | `ridge_sharpness` | 1.1 | `ridged^sharpness`，越大峰越尖 |
-| `amplitude` | 1800 | 最大山体高度 |
+| `amplitude` | 1850（代码默认 1800） | 最大山体高度 |
 | `mountain_start` / `mountain_full` | -0.05 / 0.30（代码默认 0.45） | 大陆度低于 start 无山，高于 full 满山；coast 开启时被离岸缓冲覆盖 |
 | `erosion_scale` | 0.0012 | 侵蚀噪声频率；侵蚀低处山体打折 35% |
 
@@ -85,7 +85,19 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 `mStart = max(mountain_start, shore + inland_width)`，`mFull = max(mountain_full, mStart + mountain_margin)`。
 默认下 `continent < 0.16` 时山体为 0，`0.30` 达到满掩码。
 
-### 2.3.2 `landform.relief`（v1.1.0）
+### 2.3.2 `landform.peaks`（v1.2.0）
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | false（打包 true） | 启用多角峰 / 山脉 / 冰斗 / U 型谷模型 |
+| `range_scale` / `range_start` / `range_full` | 0.0006 / -0.35 / 0.15 | 低频山脉掩码；连接成脉，`0.55 + 0.45 * smoothstep` 保留山麓底 |
+| `warp_scale` / `warp_amount` | 0.0009 / 120 | 山体域扭曲，让山脊弯曲 |
+| `peak_scale` / `peaks` | 0.0035 / 3 | 旋转/偏移的 ridged 场数量（1–5）与频率；叠加成多个角峰 |
+| `peak_sharpness` / `peak_base` | 1.25 / 0.6 | 角峰尖锐度与宽阔山体基座比例 |
+| `cirque_scale` / `cirque_threshold` / `cirque_depth` | 0.0016 / 0.25 / 110 | 高处冰斗洼地 |
+| `valley_scale` / `valley_width` / `valley_floor` | 0.0010 / 0.055 / 100 | U 型谷频率、宽度与相对 `base+hills` 的谷底高度 |
+
+### 2.3.3 `landform.relief`（v1.1.0）
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
@@ -108,6 +120,7 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | `warp_scale` / `warp_amount` | 0.0015 / 60 | 河道扭曲 |
 | `mountain_falloff` | 0.6 | 高大陆度处河道减弱比例 |
 | `water_above_sea` | true | 内陆河在本地水位灌水；false 时只高于海平面的河道不灌水 |
+| `source_height` / `source_fade` | 380 / 240 | 高于该海拔后 `riverMask` 在 `source_fade` 格内淡出；620 以上不再刻槽/灌水（代码默认 0/0 关闭） |
 
 同一 `riverMask` 同时驱动：刻槽、水面、`weirdness=0`（river/frozen_river 群系）、
 河床沙/砾石。三者不会错位。
@@ -133,6 +146,7 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | `snow_temperature` | 0.15 | 群系基础温度低于该值铺雪 |
 | `snow_line` | 620 | 海拔高于该值铺雪 |
 | `slope_stone` | 6 | 相邻列高差大于该值时露石（陡坡不铺草） |
+| `snow_depth` / `snow_depth_scale` | 12 / 90 | 雪层最大厚度与增厚步长：`1 + floor((y - snow_line) / scale)`，雪线以下为 1 格（代码默认 1 / 0） |
 | `blocks` | 见 JSON | 可替换 stone/deepslate/bedrock/water/lava/grass/dirt/sand/gravel/sandstone/terracotta/snow/mycelium/podzol/red_sand 的方块 id |
 
 ### 2.7 `deep_dark`
@@ -168,14 +182,17 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 |---|---|---|---|---|---|
 | v0.8.0 默认（单步海岸，无 relief） | -200 | 586 | 967 | 1299 | 36.0% |
 | **v1.1.0 默认**（coast + relief，4 octave） | 155 | 472 | 1145 | 1457 | 44.7% |
+| **v1.2.0 默认**（+ peaks / 雪厚 / 河流源头淡出） | 155 | 435 | 1180 | 1418 | 44.7% |
 | `alpine`：`land_height=560`、`amplitude=2600`、`sea_level=240`、关河 | -94 | 1512 | 1520 | 1520 | 46.6% |
 | `archipelago`：`shore=0.16`、`ocean_floor=-620`、`land_height=120`、`amplitude=450` | -496 | 171 | 303 | 398 | 10.2% |
 
-v1.1.0 默认参数下（`--slope`，96×96@128，seed 12345）：坡度 p50/p90/p99 =
-0.90 / 3.66 / 8.69 格/格，`steep(>2)` 27.7%（旧 46.8%）；海岸带
-`uncarved < sea+60 && mountain_mask > 0.05` 为 0.00%（旧 3.69%）；
-`mountain_mask > 0.05` 的最小 `raw_continent` 为 0.181；`deep_ocean`
-（`raw_continent < -0.25`）最高列 -419.8。
+v1.2.0 默认参数下（`--slope`，96×96@128，seed 12345）：坡度 p50/p90/p99 =
+0.85 / 3.48 / 10.94 格/格，`steep(>2)` 25.6%（旧 27.7%）；海岸带
+`uncarved < sea+60 && mountain_mask > 0.05` 为 0.00%；`mountain_mask > 0.05`
+的最小 `raw_continent` 为 0.181；`deep_ocean`（`raw_continent < -0.25`）最高列 -419.8；
+海拔 >620 的河流掩码 >0.35 占比 0.00%（旧 0.49%）；雪层最大厚度 9 格。
+密集窗口（64×64@16，围绕 640,2944）中 >1100 局部峰 14 个（旧 8 个），
+>900 高地区域连成 1 个整体 496 格（旧为 5 个孤立块共 428 格）。
 
 复现：
 
@@ -222,6 +239,10 @@ python tools/heightmap_probe.py --grid 96 --spacing 128 --seed 12345 \
   若把 `radius` 调得很大，会同时削低山脊高度并增加列采样开销。
 - **`coast` 改变海岸线定义**：`shelf_width=0.27` 时海平面与 `shore` 对齐（`terrace=0`），
   若调整 `shore` 或 `shelf_width`，需要同步检查 `deep_ocean` 群系边界（`continent=-0.25`）。
+- **`peaks` 是纯 2D 高度场**：角峰/冰斗/U 型谷都由 2D 噪声组合得到，不做 3D 悬垂或冰川流动模拟；
+  `valley_floor` 是相对 `base + hills` 的高度，因此谷底仍保留丘陵起伏。
+- **雪层厚度只作用于 SNOW 表层**：非雪群系且低于 `snow_line` 的列保持 1 格或按原规则露石；
+  雪层是堆在岩面之上的 `snow_block`，会抬高可见峰顶但不改变 `ColumnInfo.height`。
 
 ## 8. 退回原版噪声管线
 
