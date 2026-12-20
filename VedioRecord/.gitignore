@@ -1,0 +1,11 @@
+# 录制素材与成片（大文件不入库，只保留目录占位）
+raw/*
+!raw/.gitkeep
+clips/*
+!clips/.gitkeep
+stills/*
+!stills/.gitkeep
+audio/*
+!audio/.gitkeep
+exports/*
+!exports/.gitkeep
