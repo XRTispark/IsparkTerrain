@@ -1,11 +1,11 @@
 # Checklist
-- [ ] `VedioRecord/` 位于仓库根目录，名称精确为 `VedioRecord`
-- [ ] `README.md` 说明工作区用途、目录结构和现有 `tools/promo/` 入口
-- [ ] `shooting-plan.md` 列出 35 个镜头、35 个静帧与 4 个 pass，且与 `promo/shots.json` 一致
-- [ ] `checklist.md` 覆盖开拍前、拍摄中、拍摄后检查项
-- [ ] `recording-log.md` 提供日期、镜头 ID、pass、take、状态、备注字段
-- [ ] `raw/`、`clips/`、`stills/`、`audio/`、`exports/` 存在且包含 `.gitkeep`
-- [ ] `VedioRecord/.gitignore` 忽略素材文件但保留 `.gitkeep` 与文档
-- [ ] 未修改 `promo/`、`tools/promo/`、`src/`、`build.gradle`、根 `.gitignore`
-- [ ] 所有文档中的路径和命令与仓库实际文件一致
-- [ ] 变更已提交并推送到 `origin`，GitHub 仓库中可见 `VedioRecord/`
+- [x] `VedioRecord/` 位于仓库根目录，名称精确为 `VedioRecord`
+- [x] `README.md` 说明工作区用途、目录结构和现有 `tools/promo/` 入口
+- [x] `shooting-plan.md` 列出 35 个镜头、35 个静帧与 4 个 pass，且与 `promo/shots.json` 一致
+- [x] `checklist.md` 覆盖开拍前、拍摄中、拍摄后检查项
+- [x] `recording-log.md` 提供日期、镜头 ID、pass、take、状态、备注字段
+- [x] `raw/`、`clips/`、`stills/`、`audio/`、`exports/` 存在且包含 `.gitkeep`
+- [x] `VedioRecord/.gitignore` 忽略素材文件但保留 `.gitkeep` 与文档
+- [x] 未修改 `promo/`、`tools/promo/`、`src/`、`build.gradle`、根 `.gitignore`
+- [x] 所有文档中的路径和命令与仓库实际文件一致
+- [x] 变更已提交并推送到 `origin`，GitHub 仓库中可见 `VedioRecord/`
