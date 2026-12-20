@@ -1,4 +1,4 @@
-# 高度图地形生成器（v0.5.0）
+# 高度图地形生成器（v0.9.0）
 
 主世界不再走 `minecraft:noise` + `noise_router`，而是由本模组自己的
 `issparkterrain:heightmap` `ChunkGenerator` 生成。整条地形是一个**可序列化的参数集**
@@ -9,9 +9,11 @@
 
 ```
 2D continent  ─┬─> landness ─> base height（洋底/陆地）
+               │      └─ coast: shelf → terrace → inland（可选三段剖面）
                └─> biome continentalness（和真实陆地严格对齐）
 
-2D hills/ridge ─> mountain mask（continentalness × erosion）
+2D hills/ridge ─> mountain mask（continentalness × erosion × 离岸缓冲）
+2D relief ─> uncarved 8 邻域环平滑 + 尖峰限幅（可选）
 2D warped noise ─> river mask ─┬─> carve（河谷）
                                ├─> 水面（海平面或本地水位）
                                └─> weirdness=0（river 群系跟随河道）
@@ -60,11 +62,40 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 | 字段 | 默认 | 说明 |
 |---|---|---|
 | `scale` | 0.0018 | 山脊噪声频率 |
-| `octaves` / `persistence` | 5 / 0.5 | fBm 参数 |
+| `octaves` / `persistence` | 4 / 0.45（代码默认 5 / 0.5） | fBm 参数；新世界降低高频梯度 |
 | `ridge_sharpness` | 1.1 | `ridged^sharpness`，越大峰越尖 |
 | `amplitude` | 1800 | 最大山体高度 |
-| `mountain_start` / `mountain_full` | -0.05 / 0.45 | 大陆度低于 start 无山，高于 full 满山 |
+| `mountain_start` / `mountain_full` | -0.05 / 0.30（代码默认 0.45） | 大陆度低于 start 无山，高于 full 满山；coast 开启时被离岸缓冲覆盖 |
 | `erosion_scale` | 0.0012 | 侵蚀噪声频率；侵蚀低处山体打折 35% |
+
+### 2.3.1 `landform.coast`（v0.9.0）
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | false（打包 true） | 启用三段式海岸剖面与山体离岸缓冲 |
+| `shelf_width` | 0.27 | 深海平原 → 海岸台地的 continent 跨度；默认起点 `-0.25` 对齐 `deep_ocean` 边界 |
+| `terrace` | 0.0 | 海岸台地相对 `sea_level` 的高度（格） |
+| `inland_width` | 0.14 | 海岸台地 → `land_height` 的 continent 跨度 |
+| `hill_ramp` | 0.22 | 从海岸线起丘陵恢复满幅度的 continent 跨度 |
+| `mountain_margin` | 0.14 | 山体掩码从 0 到满值的额外内陆跨度 |
+
+`enabled=true` 时：`shelf = smoothstep(shore - shelf_width, shore, continent)`，
+`inland = smoothstep(shore, shore + inland_width, continent)`，
+`base = ocean_floor + (terraceY - ocean_floor) * shelf + (land_height - terraceY) * inland`；
+`mStart = max(mountain_start, shore + inland_width)`，`mFull = max(mountain_full, mStart + mountain_margin)`。
+默认下 `continent < 0.16` 时山体为 0，`0.30` 达到满掩码。
+
+### 2.3.2 `landform.relief`（v0.9.0）
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | false（打包 true） | 启用局部起伏平滑与尖峰限制 |
+| `radius` | 4 | 8 邻域采样半径（格，1–16） |
+| `smooth` | 0.45 | 向 8 邻域平均值混合的比例（0–1） |
+| `max_slope` | 4.0 | 相对邻域环的最大尖峰高差/格；0 关闭 |
+
+在河流刻槽前对 `uncarved` 执行：先向邻域环均值混合，再把高度夹到
+`[ringMin - max_slope * maxDist, ringMax + max_slope * maxDist]`。纯函数，跨区块连续。
 
 ### 2.4 `rivers`
 
@@ -135,9 +166,16 @@ deep_dark pass ─> 地表 − depth 以下统一写 deep_dark
 
 | 参数集 | p50 | p90 | p99 | max | 陆地(≥165) |
 |---|---|---|---|---|---|
-| 默认 | -200 | 586 | 967 | 1299 | 36.0% |
+| v0.8.0 默认（单步海岸，无 relief） | -200 | 586 | 967 | 1299 | 36.0% |
+| **v0.9.0 默认**（coast + relief，4 octave） | 155 | 472 | 1145 | 1457 | 44.7% |
 | `alpine`：`land_height=560`、`amplitude=2600`、`sea_level=240`、关河 | -94 | 1512 | 1520 | 1520 | 46.6% |
 | `archipelago`：`shore=0.16`、`ocean_floor=-620`、`land_height=120`、`amplitude=450` | -496 | 171 | 303 | 398 | 10.2% |
+
+v0.9.0 默认参数下（`--slope`，96×96@128，seed 12345）：坡度 p50/p90/p99 =
+0.90 / 3.66 / 8.69 格/格，`steep(>2)` 27.7%（旧 46.8%）；海岸带
+`uncarved < sea+60 && mountain_mask > 0.05` 为 0.00%（旧 3.69%）；
+`mountain_mask > 0.05` 的最小 `raw_continent` 为 0.181；`deep_ocean`
+（`raw_continent < -0.25`）最高列 -419.8。
 
 复现：
 
@@ -180,6 +218,10 @@ python tools/heightmap_probe.py --grid 96 --spacing 128 --seed 12345 \
   依赖 carver 的模组（例如自定义洞穴装饰）不会生效。
 - **surface_rule 数据包不生效**：表层由 `surface` 参数决定；要恢复原版表层规则，把
   `generator` 换回 `minecraft:noise`（见下）。
+- **`relief` 是局部平滑**：只做 8 邻域环平均和尖峰限幅，不改变大尺度山脉位置；
+  若把 `radius` 调得很大，会同时削低山脊高度并增加列采样开销。
+- **`coast` 改变海岸线定义**：`shelf_width=0.27` 时海平面与 `shore` 对齐（`terrace=0`），
+  若调整 `shore` 或 `shelf_width`，需要同步检查 `deep_ocean` 群系边界（`continent=-0.25`）。
 
 ## 8. 退回原版噪声管线
 
