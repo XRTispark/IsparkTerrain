@@ -1,0 +1,200 @@
+name: cloud-shooting
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "smoke: hosted preflight only; gpu-capture: self-hosted NVIDIA GPU capture"
+        type: choice
+        options: [smoke, gpu-capture]
+        default: smoke
+      pass:
+        description: "Capture pass (all = 16x9, 9x16, still16x9, still9x16)"
+        type: choice
+        options: [all, 16x9, 9x16, still16x9, still9x16]
+        default: all
+      vanilla:
+        description: "Force vanilla renderer (skip Lumenite download)"
+        type: boolean
+        default: false
+      local:
+        description: "Use run-server/promo copied into run-client/saves/promo"
+        type: boolean
+        default: false
+      skip_build:
+        description: "Skip gradlew build before capture"
+        type: boolean
+        default: false
+      timeout_minutes:
+        description: "Per-pass capture timeout in minutes"
+        type: string
+        default: "120"
+  push:
+    paths:
+      - ".github/workflows/cloud-shooting.yml"
+      - "tools/promo/**"
+      - "VedioRecord/**"
+  pull_request:
+    paths:
+      - ".github/workflows/cloud-shooting.yml"
+      - "tools/promo/**"
+      - "VedioRecord/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-shooting-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: hosted preflight and script smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Linux capture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg xvfb xauth mesa-utils libgl1-mesa-dri
+          python3 -m pip install --upgrade pip
+          python3 -m pip install numpy Pillow
+
+      - name: Smoke (json + tools)
+        run: python3 tools/smoke.py --skip-expand
+
+      - name: Bash syntax checks
+        run: |
+          for file in tools/promo/*.sh; do
+            bash -n "$file"
+          done
+
+      - name: Cloud preflight (software OpenGL)
+        run: bash tools/promo/check-cloud.sh --allow-software --min-free-gb 1
+
+      - name: Prepare configs (shader download skipped)
+        run: bash tools/promo/prepare.sh --skip-shader
+
+      - name: Package smoke test
+        run: |
+          bash tools/promo/package-output.sh --out /tmp/ispark-promo-smoke.tar.gz
+          tar -tzf /tmp/ispark-promo-smoke.tar.gz >/dev/null
+
+      - name: Upload preflight log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-preflight-log-${{ github.run_id }}
+          path: promo/capture/cloud-preflight.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  gpu-capture:
+    name: self-hosted GPU capture
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'gpu-capture'
+    runs-on: [self-hosted, linux, x64, gpu]
+    timeout-minutes: 360
+    steps:
+      - name: Checkout (keep world and Gradle caches)
+        uses: actions/checkout@v4
+        with:
+          clean: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python packages
+        run: python3 -m pip install numpy Pillow
+
+      - name: Cloud preflight (strict GPU/OpenGL)
+        run: bash tools/promo/check-cloud.sh
+
+      - name: Prepare run directories and shader
+        env:
+          VANILLA_INPUT: ${{ inputs.vanilla }}
+        run: |
+          if [[ "$VANILLA_INPUT" == "true" ]]; then
+            bash tools/promo/prepare.sh --skip-shader
+          else
+            bash tools/promo/prepare.sh
+          fi
+
+      - name: Capture pass(es)
+        env:
+          PASS_INPUT: ${{ inputs.pass }}
+          VANILLA_INPUT: ${{ inputs.vanilla }}
+          LOCAL_INPUT: ${{ inputs.local }}
+          SKIP_BUILD_INPUT: ${{ inputs.skip_build }}
+          TIMEOUT_MINUTES: ${{ inputs.timeout_minutes }}
+        run: |
+          set -euo pipefail
+          if [[ "$PASS_INPUT" == "all" ]]; then
+            passes=(16x9 9x16 still16x9 still9x16)
+          else
+            passes=("$PASS_INPUT")
+          fi
+          first=1
+          for pass in "${passes[@]}"; do
+            args=(--pass "$pass" --timeout "$TIMEOUT_MINUTES")
+            if [[ "$VANILLA_INPUT" == "true" ]]; then
+              args+=(--vanilla)
+            fi
+            if [[ "$LOCAL_INPUT" == "true" ]]; then
+              args+=(--local)
+            fi
+            if [[ "$SKIP_BUILD_INPUT" == "true" || "$first" -eq 0 ]]; then
+              args+=(--skip-build)
+            fi
+            echo "running: bash tools/promo/run-pass.sh ${args[*]}"
+            bash tools/promo/run-pass.sh "${args[@]}"
+            first=0
+          done
+
+      - name: Package capture outputs
+        run: |
+          archive="VedioRecord/exports/ispark-promo-${GITHUB_RUN_ID}.tar.gz"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          bash tools/promo/package-output.sh --out "$archive"
+
+      - name: Upload capture archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ispark-promo-${{ github.run_id }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload capture logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capture-logs-${{ github.run_id }}
+          path: |
+            promo/capture/cloud-preflight.log
+            promo/capture/shots.log
+            run-client/logs/latest.log
+            run-server/logs/latest.log
+          if-no-files-found: ignore
+          retention-days: 7

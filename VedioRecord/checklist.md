@@ -58,3 +58,17 @@
 - [ ] 已运行 `bash tools/promo/package-output.sh` 生成压缩包并记录 SHA-256
 - [ ] 已通过 `scp`/`rsync` 手工下载压缩包，并在本机校验 SHA-256
 - [ ] 已清理云端临时 BGM/凭证，确认仓库未包含素材大文件
+
+## GitHub Actions 补充检查
+
+### 托管冒烟
+
+- [ ] push/PR 或手动 `mode=smoke` 的 `cloud-shooting` 工作流通过
+- [ ] 已确认 `cloud-preflight-log-<run-id>` 可下载并检查软件 OpenGL 预检结果
+
+### 自托管 GPU 拍摄
+
+- [ ] GPU runner 带有 `self-hosted`、`linux`、`x64`、`gpu` 标签，且严格预检通过
+- [ ] `workflow_dispatch` 选择 `mode=gpu-capture` 后完成目标 pass
+- [ ] 已下载 `ispark-promo-<run-id>` 并校验压缩包 SHA-256
+- [ ] 若 artifact 超出配额，已改用 runner 本地 `package-output.sh` + `scp`/`rsync` 下载
