@@ -12,7 +12,7 @@ v0.5.0 起主世界由完全自定义的 `issparkterrain:heightmap` ChunkGenerat
 
 > **在线主页**：[xrtispark.github.io/IsparkTerrain](https://xrtispark.github.io/IsparkTerrain/)
 
-## v0.9.0 更新（2026-12）
+## v1.1.0 更新（2026-12）
 
 优化地形起伏与坡度，避免山脉直插深海：
 
