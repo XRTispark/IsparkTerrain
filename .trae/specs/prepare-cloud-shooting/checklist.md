@@ -1,0 +1,14 @@
+# Checklist
+- [ ] `tools/promo/env.sh` 可解析仓库路径、JDK 21、Python、ffmpeg/ffprobe、`xvfb-run` 与 run 目录
+- [ ] `tools/promo/check-cloud.sh` 检查 GPU/OpenGL、依赖、磁盘与 `promo/` 输入，并写出预检日志
+- [ ] 无 GPU 或软件渲染环境下 `check-cloud.sh` 返回非零并给出明确原因
+- [ ] `tools/promo/prepare.sh` 写入服务端/客户端配置、启用 RCON、生成 `ops.json` 与 Lumenite 光影并校验 SHA-512
+- [ ] `prepare.sh` 幂等，`--force` 可覆盖，校验失败时返回非零
+- [ ] `tools/promo/run-pass.sh` 支持四个 pass、`--local`、`--vanilla`、`--skip-build`、`--timeout`、原子锁与失败清理
+- [ ] `run-pass.sh` 在 Xvfb 下启动客户端，正确等待服务端/玩家/`done.flag` 并写入 `promo-ready.flag`
+- [ ] `tools/promo/package-output.sh` 生成压缩包，包含预期产物与文档，排除 BGM/缓存/旧包，并输出 SHA-256
+- [ ] `VedioRecord/cloud-shooting.md` 覆盖实例要求、OpenGL 验证、准备、四个 pass、降级、后期、打包下载与清理
+- [ ] `VedioRecord/README.md`、`shooting-plan.md`、`checklist.md`、`recording-log.md` 已增加云端入口或检查项
+- [ ] 所有新增 shell 脚本通过 `bash -n`，`--help` 可用
+- [ ] 未修改 Java 采集代码、`promo/shots.json`、`promo/sites.json`、`promo/assets.lock.json`、`build.gradle`、Windows PowerShell 脚本与根 `.gitignore`
+- [ ] 变更已提交并推送到 `origin`
