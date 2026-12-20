@@ -2,7 +2,10 @@
 #
 #   .\tools\promo\run-pass.ps1 -Pass 16x9
 #   .\tools\promo\run-pass.ps1 -Pass still16x9 -Vanilla
+#   .\tools\promo\run-pass.ps1 -Pass 16x9 -Server 127.0.0.1:25565
 #
+# -Server joins an already-running server (split cloud-server / local-GPU-client)
+# instead of starting a local dev server.
 # Outputs land in promo/clips/<pass>/ and promo/stills/<pass>/.
 
 param(
@@ -12,7 +15,12 @@ param(
     [switch]$Vanilla,
     [switch]$Local,
     [switch]$SkipBuild,
-    [int]$TimeoutMinutes = 120
+    [int]$TimeoutMinutes = 120,
+    [string]$Server = '',
+    [string]$RconHost = '',
+    [ValidateRange(1, 65535)]
+    [int]$RconPort = 25575,
+    [string]$RconPassword = 'promo'
 )
 
 . (Join-Path $PSScriptRoot 'env.ps1')
@@ -21,6 +29,15 @@ $ErrorActionPreference = 'Stop'
 if (-not $Ffmpeg) { throw 'ffmpeg missing; run tools\promo\prepare.ps1 first' }
 if (-not $ShotsFile) { $ShotsFile = Join-Path $PromoRoot 'shots.json' }
 if (-not (Test-Path $ShotsFile)) { throw "shot list missing: $ShotsFile" }
+if ($Local -and $Server) { throw '-Local cannot be combined with -Server' }
+if ($Server -and $Server -notmatch '^.+:\d+$') { throw '-Server must be HOST:PORT' }
+if (-not $RconHost) {
+    if ($Server) {
+        $RconHost = ($Server -replace ':\d+$', '') -replace '^\[|\]$', ''
+    } else {
+        $RconHost = '127.0.0.1'
+    }
+}
 
 # Two passes at once share the dev server port and each kills "new" java
 # processes when it ends, which silently murders the other pass mid-shot.
@@ -68,7 +85,8 @@ if ($Local) {
     # server streams chunks in-process, unlike the loopback socket that stalled.
     $props += '-Dissparkterrain.capture.world=promo'
 } else {
-    $props += '-Dissparkterrain.capture.server=127.0.0.1:25565'
+    $serverAddress = if ($Server) { $Server } else { '127.0.0.1:25565' }
+    $props += "-Dissparkterrain.capture.server=$serverAddress"
 }
 if ($Vanilla) { $props += '-Dissparkterrain.capture.vanilla=true' }
 # h264_qsv ran out of memory after ~60 frames under the HQ shader load, so the
@@ -114,38 +132,41 @@ if ($Local) {
     exit 0
 }
 
-$serverJob = Start-Job -ScriptBlock {
-    param($gradle, $root, $arguments, $logPath)
-    Set-Location $root
-    & $gradle runServer @arguments *> $logPath
-} -ArgumentList $Gradle, $RepoRoot, $GradleArgs, (Join-Path $RunRoot 'logs\promo-server.out')
+$serverJob = $null
+if (-not $Server) {
+    $serverJob = Start-Job -ScriptBlock {
+        param($gradle, $root, $arguments, $logPath)
+        Set-Location $root
+        & $gradle runServer @arguments *> $logPath
+    } -ArgumentList $Gradle, $RepoRoot, $GradleArgs, (Join-Path $RunRoot 'logs\promo-server.out')
 
-Write-Host 'waiting for the dev server...'
-function Test-RconPort {
-    $client = New-Object System.Net.Sockets.TcpClient
-    try {
-        $client.Connect('127.0.0.1', 25575)
-        return $true
-    } catch {
-        return $false
-    } finally {
-        $client.Dispose()
+    Write-Host 'waiting for the dev server...'
+    function Test-RconPort {
+        $client = New-Object System.Net.Sockets.TcpClient
+        try {
+            $client.Connect($RconHost, $RconPort)
+            return $true
+        } catch {
+            return $false
+        } finally {
+            $client.Dispose()
+        }
     }
-}
 
-$deadline = (Get-Date).AddMinutes(5)
-$ready = $false
-while ((Get-Date) -lt $deadline) {
-    if ((Test-Path $serverLog) -and (Select-String -Path $serverLog -Pattern 'Done \(' -Quiet) -and (Test-RconPort)) {
-        $ready = $true
-        break
+    $deadline = (Get-Date).AddMinutes(5)
+    $ready = $false
+    while ((Get-Date) -lt $deadline) {
+        if ((Test-Path $serverLog) -and (Select-String -Path $serverLog -Pattern 'Done \(' -Quiet) -and (Test-RconPort)) {
+            $ready = $true
+            break
+        }
+        if ($serverJob.State -ne 'Running') { break }
+        Start-Sleep -Seconds 3
     }
-    if ($serverJob.State -ne 'Running') { break }
-    Start-Sleep -Seconds 3
-}
-if (-not $ready) {
-    Stop-Job $serverJob -ErrorAction SilentlyContinue
-    throw 'dev server did not reach Done ('
+    if (-not $ready) {
+        Stop-Job $serverJob -ErrorAction SilentlyContinue
+        throw 'dev server did not reach Done ('
+    }
 }
 
 $clientJob = Start-Job -ScriptBlock {
@@ -154,25 +175,41 @@ $clientJob = Start-Job -ScriptBlock {
     & $gradle runClient @arguments *> $logPath
 } -ArgumentList $Gradle, $RepoRoot, $GradleArgs, (Join-Path $RunRoot 'logs\promo-client.out')
 
-Write-Host 'capturing...'
+if ($Server) {
+    Write-Host 'capturing (remote server)...'
+} else {
+    Write-Host 'capturing...'
+}
 
 # The dev client picks a random username on every launch, so ops.json cannot
 # grant it permission before the fact. Wait for the join line, then hand the
 # player operator rights over RCON and only afterwards let the director shoot.
 $player = $null
 $joinDeadline = (Get-Date).AddMinutes(5)
-while ((Get-Date) -lt $joinDeadline) {
-    if (Test-Path $serverLog) {
-        $match = Select-String -Path $serverLog -Pattern '([A-Za-z0-9_]+) joined the game' |
-            Select-Object -Last 1
-        if ($match) { $player = $match.Matches[0].Groups[1].Value; break }
+if ($Server) {
+    while ((Get-Date) -lt $joinDeadline) {
+        $list = & $Py (Join-Path $PSScriptRoot 'rcon.py') --host $RconHost --port $RconPort --password $RconPassword --raw 'list' 2>$null
+        if ($LASTEXITCODE -eq 0 -and $list) {
+            $text = ($list | Out-String)
+            if ($text -match 'online:\s*([A-Za-z0-9_]+)') { $player = $Matches[1]; break }
+        }
+        if ($clientJob.State -ne 'Running') { break }
+        Start-Sleep -Seconds 2
     }
-    if ($clientJob.State -ne 'Running') { break }
-    Start-Sleep -Seconds 2
+} else {
+    while ((Get-Date) -lt $joinDeadline) {
+        if (Test-Path $serverLog) {
+            $match = Select-String -Path $serverLog -Pattern '([A-Za-z0-9_]+) joined the game' |
+                Select-Object -Last 1
+            if ($match) { $player = $match.Matches[0].Groups[1].Value; break }
+        }
+        if ($clientJob.State -ne 'Running') { break }
+        Start-Sleep -Seconds 2
+    }
 }
 if ($player) {
     Write-Host "granting operator to $player"
-    & $Py (Join-Path $PSScriptRoot 'rcon.py') --password promo `
+    & $Py (Join-Path $PSScriptRoot 'rcon.py') --host $RconHost --port $RconPort --password $RconPassword `
         "op $player" `
         "gamemode spectator $player" `
         'gamerule doDaylightCycle false' `
@@ -204,8 +241,10 @@ while ((Get-Date) -lt $clientDeadline) {
 $ok = Test-Path $doneFlag
 if ($ok) { Write-Host 'capture finished (done flag found)' } else { Write-Warning 'capture did not finish; inspect run\logs\latest.log' }
 
-Stop-Job $clientJob, $serverJob -ErrorAction SilentlyContinue
-Remove-Job $clientJob, $serverJob -Force -ErrorAction SilentlyContinue
+$jobs = @($clientJob)
+if ($serverJob) { $jobs += $serverJob }
+Stop-Job $jobs -ErrorAction SilentlyContinue
+Remove-Job $jobs -Force -ErrorAction SilentlyContinue
 Get-Process java -ErrorAction SilentlyContinue |
     Where-Object { $before -notcontains $_.Id } |
     Stop-Process -Force -ErrorAction SilentlyContinue

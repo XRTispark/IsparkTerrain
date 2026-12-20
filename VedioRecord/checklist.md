@@ -72,3 +72,10 @@
 - [ ] `workflow_dispatch` 选择 `mode=gpu-capture` 后完成目标 pass
 - [ ] 已下载 `ispark-promo-<run-id>` 并校验压缩包 SHA-256
 - [ ] 若 artifact 超出配额，已改用 runner 本地 `package-output.sh` + `scp`/`rsync` 下载
+
+## 服务端与客户端拆分补充检查
+
+- [ ] 云端已运行 `prepare.sh --skip-shader` 和 `run-server.sh`，日志出现 `Done (`
+- [ ] 已通过 SSH 隧道或受限安全组访问 25565，未把 RCON 25575 暴露公网
+- [ ] 客户端使用 `--server` / `-Server` 连接，并成功通过远端 RCON 授予 op
+- [ ] 本地 `promo/clips/` 或 `promo/stills/` 已生成目标 pass 输出

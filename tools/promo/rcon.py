@@ -79,6 +79,7 @@ def main(argv):
     parser.add_argument("--port", type=int, default=int(os.environ.get("PROMO_RCON_PORT", "25575")))
     parser.add_argument("--password", default=os.environ.get("PROMO_RCON_PASSWORD", "promo"))
     parser.add_argument("--quiet", action="store_true", help="only print failures")
+    parser.add_argument("--raw", action="store_true", help="print only command result")
     args = parser.parse_args(argv)
 
     client = Rcon(args.host, args.port, args.password)
@@ -89,6 +90,10 @@ def main(argv):
             if result and ("Unknown" in result or "error" in result.lower()):
                 failures += 1
                 print(f"FAIL {command}: {result}", file=sys.stderr)
+                if args.raw:
+                    print(result)
+            elif args.raw:
+                print(result)
             elif not args.quiet:
                 print(f"OK {command}" + (f": {result}" if result else ""))
         return 1 if failures else 0

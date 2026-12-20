@@ -2,7 +2,7 @@
 
 > 适用环境：云端 NVIDIA GPU + Linux + Xvfb；素材先保存在云端，拍摄完成后打包并手工下载。<br>
 > 本地 Windows PowerShell 流程见 `README.md` 与 `shooting-plan.md`；本手册不改变现有采集逻辑。<br>
-> 其他云端方案（包括 GitHub Actions 托管冒烟与自托管 GPU runner）见 [`github-actions-shooting.md`](github-actions-shooting.md)。
+> 云端只跑服务端、本地 GPU 跑客户端的拆分方案见 [`split-shooting.md`](split-shooting.md)；GitHub Actions 方案见 [`github-actions-shooting.md`](github-actions-shooting.md)。
 
 ## 1. 实例要求
 

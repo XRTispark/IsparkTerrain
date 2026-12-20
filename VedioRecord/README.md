@@ -28,6 +28,7 @@ VedioRecord/
 ├── README.md             # 本说明
 ├── shooting-plan.md      # 镜头表、pass 规格、拍摄与后期流程
 ├── cloud-shooting.md     # 云端 GPU Linux 拍摄手册
+├── split-shooting.md     # 服务端与客户端拆分拍摄手册
 ├── github-actions-shooting.md  # GitHub Actions 云端拍摄手册
 ├── checklist.md          # 开拍前 / 拍摄中 / 拍摄后检查清单
 ├── recording-log.md      # 逐镜头拍摄记录模板
@@ -92,6 +93,8 @@ bash tools/promo/package-output.sh
 ```
 
 云端素材默认先暂存在实例的 `promo/`，打包后通过 `scp`/`rsync` 下载到本机；不要把大文件提交进 Git。
+
+如果云端只有 CPU、本地有 GPU：云端运行 `bash tools/promo/run-server.sh`，本地客户端运行 `bash tools/promo/run-pass.sh --server 127.0.0.1:25565`（Windows 用 `-Server`），详见 [`split-shooting.md`](split-shooting.md)。
 
 如使用 GitHub Actions：托管 runner 跑预检/冒烟，自托管 GPU runner 跑正式拍摄，说明见 [`github-actions-shooting.md`](github-actions-shooting.md)。
 
