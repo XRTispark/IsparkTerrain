@@ -168,7 +168,7 @@ fi
 
 # ffmpeg / ffprobe / libx264
 if promo_require_cmd "$FFMPEG_BIN" "ffmpeg" "apt-get install -y ffmpeg" 2>/dev/null; then
-    if "$FFMPEG_BIN" -hide_banner -encoders 2>/dev/null | grep -q 'libx264'; then
+    if "$FFMPEG_BIN" -hide_banner -encoders 2>/dev/null | grep -F 'libx264' >/dev/null; then
         ok "ffmpeg: $FFMPEG_BIN (libx264 available)"
     else
         fail "ffmpeg: $FFMPEG_BIN has no libx264 encoder"
